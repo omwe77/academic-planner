@@ -1,0 +1,72 @@
+CampusFlow test harness (Milestone 1)
+Date: 2026-12-07T14:33:23.709786900
+Java: 25.0.4.1
+------------------------------------------------------------
+
+== validation ==
+PASS  empty title rejected
+PASS  whitespace-only title rejected
+PASS  negative hours rejected
+PASS  non-numeric hours rejected (NumberFormatException path)
+PASS  malformed date rejected
+PASS  date far in the past rejected
+PASS  unknown module rejected
+PASS  valid input trims title
+PASS  valid input parses date
+PASS  valid input parses hours
+PASS  empty task rejected
+
+== coursework repository ==
+PASS  size after adding 7
+PASS  recent queue is bounded at 5
+PASS  recent feed is newest first
+PASS  update by id
+PASS  updated title is stored
+PASS  delete returns the removed record
+PASS  size after delete
+PASS  finds nothing after delete
+
+== module duplicate rules ==
+PASS  module added
+PASS  duplicate module code rejected
+PASS  second module added
+PASS  module in use is not deleted
+
+== undo and redo ==
+PASS  record added
+PASS  undo available
+PASS  undo removes the added record
+PASS  redo available after undo
+PASS  redo restores the record
+
+== CSV utilities ==
+PASS  plain field unchanged
+PASS  comma and quote survive round trip
+PASS  second field survives round trip
+
+== persistence round trip ==
+PASS  data file created
+PASS  module reloaded
+PASS  coursework reloaded
+PASS  quoted title reloaded exactly
+PASS  hours reloaded
+PASS  status reloaded
+PASS  due date reloaded
+
+== corrupt file handling ==
+PASS  corrupt line raises IOException
+PASS  IOException names the line number
+
+== first-run seed data ==
+PASS  seed has at least five records
+PASS  every seed record has a due date
+
+== dashboard figures ==
+PASS  total records
+PASS  submitted count
+PASS  overdue count ignores submitted work
+PASS  upcoming excludes submitted work
+PASS  completion percent
+------------------------------------------------------------
+Passed: 47   Failed: 0
+RESULT: ALL TESTS PASSED

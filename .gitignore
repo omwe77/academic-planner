@@ -1,0 +1,39 @@
+# ---- Build output ----
+build/
+dist/
+out/
+bin/
+*.class
+*.jar
+!lib/*.jar
+
+# ---- Local application data (never publish user records) ----
+data/
+*.csv
+backups/
+exports/
+.campusflow/
+
+# ---- IDE / editor ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+*.swp
+
+# ---- OS junk ----
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# ---- Local tooling (bundled Ant, screenshot helper) ----
+tools/
+
+# ---- Logs ----
+*.log
+hs_err_pid*.log

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    CampusFlow - CS5003NI Coursework 1
+    Apache Ant build file (mandatory technology per coursework page 10).
+
+    Targets:
+      ant clean    remove compiled output
+      ant compile  compile application sources into build/classes
+      ant jar      build dist/CampusFlow.jar (runnable)
+      ant run      run the application from source
+      ant test     compile and run the test harness, write evidence to docs/test-evidence
+-->
+<project name="CampusFlow" default="jar" basedir=".">
+
+    <property name="src.dir"        value="src"/>
+    <property name="test.dir"       value="tests"/>
+    <property name="build.dir"      value="build"/>
+    <property name="classes.dir"    value="${build.dir}/classes"/>
+    <property name="test.classes.dir" value="${build.dir}/test-classes"/>
+    <property name="dist.dir"       value="dist"/>
+    <property name="jar.file"       value="${dist.dir}/CampusFlow.jar"/>
+    <property name="main.class"     value="com.campusflow.Main"/>
+    <property name="evidence.dir"   value="docs/test-evidence"/>
+    <property name="release"        value="17"/>
+
+    <!--
+        The build relies on the JDK that runs Ant. Run Ant from a JDK 17 or newer
+        installation (Ant reports a clear error if javac is missing).
+    -->
+
+    <target name="clean" description="Delete compiled output and the packaged jar.">
+        <delete dir="${build.dir}"/>
+        <delete dir="${dist.dir}"/>
+    </target>
+
+    <target name="init">
+        <mkdir dir="${classes.dir}"/>
+        <mkdir dir="${test.classes.dir}"/>
+        <mkdir dir="${dist.dir}"/>
+        <mkdir dir="${evidence.dir}"/>
+    </target>
+
+    <target name="compile" depends="init" description="Compile application sources.">
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               includeantruntime="false"
+               encoding="UTF-8"
+               debug="true"
+               release="${release}">
+            <compilerarg value="-Xlint:all,-serial,-this-escape"/>
+        </javac>
+    </target>
+
+    <target name="jar" depends="compile" description="Package a runnable jar.">
+        <jar destfile="${jar.file}" basedir="${classes.dir}">
+            <manifest>
+                <attribute name="Main-Class" value="${main.class}"/>
+                <attribute name="Implementation-Title" value="CampusFlow"/>
+                <attribute name="Implementation-Version" value="0.1.0-M1"/>
+            </manifest>
+        </jar>
+        <echo message="Built ${jar.file}"/>
+    </target>
+
+    <target name="run" depends="compile" description="Run CampusFlow from compiled classes.">
+        <java classname="${main.class}" fork="true" classpath="${classes.dir}"/>
+    </target>
+
+    <target name="compile-tests" depends="compile" description="Compile the test harness.">
+        <javac srcdir="${test.dir}"
+               destdir="${test.classes.dir}"
+               includeantruntime="false"
+               encoding="UTF-8"
+               debug="true"
+               release="${release}">
+            <classpath>
+                <pathelement location="${classes.dir}"/>
+            </classpath>
+        </javac>
+    </target>
+
+    <target name="test" depends="compile-tests" description="Run the test harness and store evidence.">
+        <echo message="Running CampusFlow test harness..." />
+        <java classname="com.campusflow.tests.TestRunner"
+              fork="true"
+              failonerror="true"
+              output="${evidence.dir}/TEST_M1_unit_results.txt"
+              append="false">
+            <classpath>
+                <pathelement location="${classes.dir}"/>
+                <pathelement location="${test.classes.dir}"/>
+            </classpath>
+        </java>
+        <echo message="Test evidence written to ${evidence.dir}/TEST_M1_unit_results.txt"/>
+    </target>
+
+</project>
