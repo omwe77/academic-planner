@@ -1,10 +1,15 @@
 package com.campusflow.service;
 
 import com.campusflow.model.Coursework;
+import com.campusflow.model.CourseworkProgress;
+import com.campusflow.model.ExamSchedule;
 import com.campusflow.model.Module;
 import com.campusflow.model.Priority;
+import com.campusflow.model.Role;
 import com.campusflow.model.Status;
 import com.campusflow.model.StudyTask;
+import com.campusflow.model.TeachingSchedule;
+import com.campusflow.model.User;
 import com.campusflow.util.CsvUtils;
 import com.campusflow.util.DateUtils;
 
@@ -16,11 +21,14 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -42,10 +50,14 @@ public class CsvStore {
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private static final String HEADER = "# CampusFlow data v1";
+    private static final String HEADER = "# Academic Planner Buddy data v2";
     private static final String KIND_MODULE = "MODULE";
     private static final String KIND_COURSEWORK = "COURSEWORK";
     private static final String KIND_TASK = "TASK";
+    private static final String KIND_USER = "USER";
+    private static final String KIND_SCHEDULE = "SCHEDULE";
+    private static final String KIND_EXAM = "EXAM";
+    private static final String KIND_PROGRESS = "PROGRESS";
 
     private final Path dataFile;
 
@@ -84,15 +96,23 @@ public class CsvStore {
                 }
                 try {
                     parseLine(trimmed, snapshot);
-                } catch (NumberFormatException | DateTimeParseException | ArrayIndexOutOfBoundsException ex) {
-                    // Explicit handling of NumberFormatException keeps a corrupt file
-                    // from crashing the application; the line number makes it fixable.
+                } catch (IllegalArgumentException | DateTimeParseException | ArrayIndexOutOfBoundsException ex) {
+                    // Explicit handling keeps a corrupt file from crashing the
+                    // application; the line number makes it fixable.
                     throw new IOException("Data file " + dataFile + " is corrupt at line "
                             + lineNumber + ": " + ex.getMessage(), ex);
                 }
             }
         }
         return snapshot;
+    }
+
+    public void save(List<Module> modules,
+                     List<Coursework> courseworks,
+                     List<StudyTask> tasks) throws IOException {
+        save(modules, courseworks, tasks,
+                Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList());
     }
 
     /**
@@ -102,7 +122,11 @@ public class CsvStore {
      */
     public void save(List<Module> modules,
                      List<Coursework> courseworks,
-                     List<StudyTask> tasks) throws IOException {
+                     List<StudyTask> tasks,
+                     List<User> users,
+                     List<TeachingSchedule> schedules,
+                     List<ExamSchedule> exams,
+                     List<CourseworkProgress> progressList) throws IOException {
         Path parent = dataFile.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
@@ -113,6 +137,17 @@ public class CsvStore {
             writer.write(HEADER);
             writer.newLine();
 
+            for (User u : users) {
+                writer.write(CsvUtils.join(KIND_USER,
+                        u.getId(),
+                        u.getUsername(),
+                        u.getDisplayName(),
+                        u.getPasswordHash(),
+                        u.getSalt(),
+                        u.getRole().name(),
+                        String.valueOf(u.isActive())));
+                writer.newLine();
+            }
             for (Module module : modules) {
                 writer.write(CsvUtils.join(KIND_MODULE,
                         module.getCode(),
@@ -137,8 +172,41 @@ public class CsvStore {
                 writer.write(CsvUtils.join(KIND_TASK,
                         task.getId(),
                         task.getCourseworkId(),
+                        task.getStudentId(),
                         task.getTitle(),
                         String.valueOf(task.isDone())));
+                writer.newLine();
+            }
+            for (TeachingSchedule s : schedules) {
+                writer.write(CsvUtils.join(KIND_SCHEDULE,
+                        s.getId(),
+                        s.getModuleCode(),
+                        s.getClassName(),
+                        s.getDayOfWeek().name(),
+                        s.getStartTime().toString(),
+                        s.getEndTime().toString(),
+                        s.getRoom(),
+                        s.getTeacherName()));
+                writer.newLine();
+            }
+            for (ExamSchedule e : exams) {
+                writer.write(CsvUtils.join(KIND_EXAM,
+                        e.getId(),
+                        e.getModuleCode(),
+                        e.getClassName(),
+                        DateUtils.format(e.getExamDate()),
+                        e.getStartTime().toString(),
+                        e.getEndTime().toString(),
+                        e.getVenue(),
+                        e.getInstructions()));
+                writer.newLine();
+            }
+            for (CourseworkProgress p : progressList) {
+                writer.write(CsvUtils.join(KIND_PROGRESS,
+                        p.getCourseworkId(),
+                        p.getStudentId(),
+                        p.getStatus().name(),
+                        p.getUpdatedAt() == null ? "" : p.getUpdatedAt().format(TIMESTAMP_FORMAT)));
                 writer.newLine();
             }
         }
@@ -174,7 +242,45 @@ public class CsvStore {
                         f.get(9).isEmpty() ? LocalDateTime.now() : LocalDateTime.parse(f.get(9), TIMESTAMP_FORMAT)));
                 break;
             case KIND_TASK:
-                snapshot.tasks.add(new StudyTask(f.get(1), f.get(2), f.get(3), Boolean.parseBoolean(f.get(4))));
+                String taskId = f.get(1);
+                for (StudyTask stored : snapshot.tasks) {
+                    if (stored.getId().equals(taskId)) {
+                        throw new IllegalArgumentException("duplicate task id \"" + taskId + "\"");
+                    }
+                }
+                if (f.size() >= 6) {
+                    snapshot.tasks.add(new StudyTask(taskId, f.get(2), f.get(3), f.get(4), parseCompletion(f.get(5))));
+                } else {
+                    snapshot.tasks.add(new StudyTask(taskId, f.get(2), f.get(3), parseCompletion(f.get(4))));
+                }
+                break;
+            case KIND_USER:
+                snapshot.users.add(new User(
+                        f.get(1), f.get(2), f.get(3), f.get(4), f.get(5),
+                        Role.valueOf(f.get(6).trim().toUpperCase()),
+                        Boolean.parseBoolean(f.get(7))));
+                break;
+            case KIND_SCHEDULE:
+                snapshot.schedules.add(new TeachingSchedule(
+                        f.get(1), f.get(2), f.get(3),
+                        DayOfWeek.valueOf(f.get(4).trim().toUpperCase()),
+                        LocalTime.parse(f.get(5)),
+                        LocalTime.parse(f.get(6)),
+                        f.get(7), f.get(8)));
+                break;
+            case KIND_EXAM:
+                snapshot.exams.add(new ExamSchedule(
+                        f.get(1), f.get(2), f.get(3),
+                        LocalDate.parse(f.get(4), DateUtils.DISPLAY_FORMAT),
+                        LocalTime.parse(f.get(5)),
+                        LocalTime.parse(f.get(6)),
+                        f.get(7), f.get(8)));
+                break;
+            case KIND_PROGRESS:
+                snapshot.progressList.add(new CourseworkProgress(
+                        f.get(1), f.get(2),
+                        Status.fromString(f.get(3)),
+                        f.get(4).isEmpty() ? LocalDateTime.now() : LocalDateTime.parse(f.get(4), TIMESTAMP_FORMAT)));
                 break;
             default:
                 // Unknown record kinds are ignored so a future version can add them
@@ -183,11 +289,30 @@ public class CsvStore {
         }
     }
 
+    /**
+     * Accepts only true/false (any case). {@link Boolean#parseBoolean(String)} would
+     * silently turn "yes" or "1" into false, hiding a corrupt record.
+     */
+    private boolean parseCompletion(String text) {
+        if ("true".equalsIgnoreCase(text)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(text)) {
+            return false;
+        }
+        throw new IllegalArgumentException(
+                "invalid task completion value \"" + text + "\"; expected true or false");
+    }
+
     /** Everything read from disk in one object. */
     public static final class Snapshot {
         private final List<Module> modules = new ArrayList<>();
         private final List<Coursework> courseworks = new ArrayList<>();
         private final List<StudyTask> tasks = new ArrayList<>();
+        private final List<User> users = new ArrayList<>();
+        private final List<TeachingSchedule> schedules = new ArrayList<>();
+        private final List<ExamSchedule> exams = new ArrayList<>();
+        private final List<CourseworkProgress> progressList = new ArrayList<>();
 
         public List<Module> getModules() {
             return modules;
@@ -199,6 +324,22 @@ public class CsvStore {
 
         public List<StudyTask> getTasks() {
             return tasks;
+        }
+
+        public List<User> getUsers() {
+            return users;
+        }
+
+        public List<TeachingSchedule> getSchedules() {
+            return schedules;
+        }
+
+        public List<ExamSchedule> getExams() {
+            return exams;
+        }
+
+        public List<CourseworkProgress> getProgressList() {
+            return progressList;
         }
     }
 }

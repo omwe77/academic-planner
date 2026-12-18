@@ -1,5 +1,6 @@
 package com.campusflow.view;
 
+import com.campusflow.controller.AppContext;
 import com.campusflow.controller.DashboardController;
 import com.campusflow.model.Coursework;
 import com.campusflow.repository.CourseworkRepository;
@@ -18,17 +19,31 @@ import java.util.List;
  */
 public class HomePanel extends JPanel implements Refreshable {
 
+    private final AppContext context;
     private final DashboardController dashboard;
     private final CourseworkRepository courseworks;
     private final Runnable openDashboard;
 
+    private final JLabel titleLabel = Theme.heading("Welcome to Academic Planner Buddy");
     private final JLabel summary = new JLabel();
     private final JLabel weekValue = new JLabel();
     private final JLabel monthValue = new JLabel();
     private final JLabel overdueValue = new JLabel();
     private final JPanel focusList = new JPanel();
 
+    public HomePanel(AppContext context, Runnable openDashboard) {
+        this(context, context.getDashboardController(), context.getCourseworkRepository(), openDashboard);
+    }
+
     public HomePanel(DashboardController dashboard, CourseworkRepository courseworks, Runnable openDashboard) {
+        this(null, dashboard, courseworks, openDashboard);
+    }
+
+    private HomePanel(AppContext context,
+                      DashboardController dashboard,
+                      CourseworkRepository courseworks,
+                      Runnable openDashboard) {
+        this.context = context;
         this.dashboard = dashboard;
         this.courseworks = courseworks;
         this.openDashboard = openDashboard;
@@ -41,11 +56,10 @@ public class HomePanel extends JPanel implements Refreshable {
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 
-        JLabel title = Theme.heading("Welcome back");
         JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         titleRow.setOpaque(false);
         titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.add(title);
+        titleRow.add(titleLabel);
         body.add(fullWidth(titleRow));
 
         summary.setFont(Theme.body());
@@ -116,6 +130,11 @@ public class HomePanel extends JPanel implements Refreshable {
 
     @Override
     public void refresh() {
+        if (context != null && context.getSessionContext().isAuthenticated()) {
+            titleLabel.setText("Welcome back, " + context.getSessionContext().getCurrentUser().getDisplayName());
+        } else {
+            titleLabel.setText("Welcome to Academic Planner Buddy");
+        }
         summary.setText(dashboard.homeSummary());
         weekValue.setText(String.format("%.1f", dashboard.hoursThisWeek()));
         monthValue.setText(String.format("%.1f", dashboard.hoursThisMonth()));

@@ -2,8 +2,10 @@ package com.campusflow.repository;
 
 import com.campusflow.model.StudyTask;
 
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Stores checklist items in a {@link LinkedList}, the assessed structure for this
@@ -15,8 +17,31 @@ public class StudyTaskRepository {
 
     private final LinkedList<StudyTask> tasks = new LinkedList<>();
 
+    /**
+     * Appends a task.
+     *
+     * @throws IllegalArgumentException when a task with the same id already exists
+     */
     public void add(StudyTask task) {
+        requireUniqueId(task);
         tasks.add(task);
+    }
+
+    /** Inserts a task at a specific position, used to restore a deletion in place. */
+    public void add(int index, StudyTask task) {
+        requireUniqueId(task);
+        int position = Math.max(0, Math.min(index, tasks.size()));
+        tasks.add(position, task);
+    }
+
+    /** @return the position of the task, or -1 when it is not stored */
+    public int indexOf(String id) {
+        for (int i = 0; i < tasks.size(); i++) {
+            if (tasks.get(i).getId().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** @return true when the task was found and removed */
@@ -51,16 +76,46 @@ public class StudyTaskRepository {
         return before - tasks.size();
     }
 
+    /**
+     * A defensive copy: callers cannot mutate the stored list or the stored tasks
+     * through the returned objects.
+     */
     public List<StudyTask> getAll() {
-        return tasks;
+        List<StudyTask> copy = new LinkedList<>();
+        for (StudyTask task : tasks) {
+            copy.add(task.copy());
+        }
+        return copy;
     }
 
+    /**
+     * Replaces the whole list, rejecting duplicate ids before the existing data is
+     * touched so a failed load cannot leave the repository partially emptied.
+     */
     public void replaceAll(List<StudyTask> loaded) {
+        Set<String> incomingIds = new HashSet<>();
+        for (StudyTask task : loaded) {
+            String id = task.getId();
+            if (!incomingIds.add(id) || findById(id) != null) {
+                throw new IllegalArgumentException(
+                        "A study task with id \"" + id + "\" already exists.");
+            }
+        }
+
         tasks.clear();
-        tasks.addAll(loaded);
+        for (StudyTask task : loaded) {
+            add(task);
+        }
     }
 
     public int size() {
         return tasks.size();
+    }
+
+    private void requireUniqueId(StudyTask task) {
+        if (findById(task.getId()) != null) {
+            throw new IllegalArgumentException(
+                    "A study task with id \"" + task.getId() + "\" already exists.");
+        }
     }
 }

@@ -24,20 +24,32 @@ public final class Theme {
 
     public static final Color PRIMARY = new Color(0x25, 0x63, 0xEB);
     public static final Color PRIMARY_DARK = new Color(0x1D, 0x4E, 0xD8);
-    public static final Color BACKGROUND = new Color(0xF8, 0xFA, 0xFC);
+    public static final Color PRIMARY_CONTAINER = new Color(0xEF, 0xF6, 0xFF);
+    public static final Color NAVY = new Color(0x17, 0x25, 0x54);
+    public static final Color BACKGROUND = new Color(0xF4, 0xF6, 0xFA);
     public static final Color SURFACE = Color.WHITE;
-    public static final Color TEXT = new Color(0x0F, 0x17, 0x2A);
+    public static final Color SURFACE_SUBTLE = new Color(0xF1, 0xF5, 0xF9);
+    public static final Color TEXT = new Color(0x17, 0x20, 0x33);
     public static final Color SECONDARY = new Color(0x47, 0x55, 0x69);
+    public static final Color MUTED = new Color(0x62, 0x71, 0x88);
     public static final Color BORDER = new Color(0xE2, 0xE8, 0xF0);
-    public static final Color SUCCESS = new Color(0x15, 0x80, 0x3D);
-    public static final Color WARNING = new Color(0xB4, 0x53, 0x09);
-    public static final Color ERROR = new Color(0xDC, 0x26, 0x26);
+    public static final Color BORDER_STRONG = new Color(0xCB, 0xD5, 0xE1);
+    public static final Color SUCCESS = new Color(0x0F, 0x9D, 0x8A);
+    public static final Color SUCCESS_CONTAINER = new Color(0xEC, 0xFD, 0xF9);
+    public static final Color WARNING = new Color(0xE5, 0xA0, 0x00);
+    public static final Color WARNING_TEXT = new Color(0x8A, 0x5A, 0x00);
+    public static final Color WARNING_CONTAINER = new Color(0xFE, 0xF7, 0xE0);
+    public static final Color ERROR = new Color(0xDC, 0x4C, 0x4C);
+    public static final Color ERROR_CONTAINER = new Color(0xFE, 0xF2, 0xF2);
+    public static final Color PURPLE = new Color(0x76, 0x64, 0xC8);
+    public static final Color PURPLE_CONTAINER = new Color(0xF3, 0xF1, 0xFC);
 
     public static final int GAP = 8;
     public static final int PAD = 16;
-    public static final int RADIUS = 10;
+    public static final int RADIUS = 6;
 
     private static final String FONT_FAMILY = pickFontFamily();
+    private static final String MONO_FAMILY = pickMonoFamily();
 
     private Theme() {
         // utility class
@@ -48,6 +60,16 @@ public final class Theme {
         String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getAvailableFontFamilyNames();
         return Arrays.asList(available).contains("Segoe UI") ? "Segoe UI" : Font.SANS_SERIF;
+    }
+
+    private static String pickMonoFamily() {
+        String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getAvailableFontFamilyNames();
+        return Arrays.asList(available).contains("Consolas") ? "Consolas" : Font.MONOSPACED;
+    }
+
+    public static Font mono() {
+        return new Font(MONO_FAMILY, Font.PLAIN, 12);
     }
 
     public static Font h1() {
@@ -182,18 +204,51 @@ public final class Theme {
         }
     }
 
-    /** Secondary action button. */
+    /** Secondary action button with subtle hover feedback. */
     public static JButton secondaryButton(String text) {
         JButton button = new JButton(text);
         button.setFont(body());
         button.setBackground(SURFACE);
         button.setForeground(TEXT);
         button.setFocusPainted(false);
+        button.setOpaque(true);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER),
-                BorderFactory.createEmptyBorder(7, 7, 7, 7)));
+        Border normal = BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_STRONG),
+                BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        Border hover = BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(PRIMARY),
+                BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        button.setBorder(normal);
+        button.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(SURFACE_SUBTLE);
+                    button.setBorder(hover);
+                }
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                button.setBackground(SURFACE);
+                button.setBorder(normal);
+            }
+        });
         return button;
+    }
+
+    /** Small pill badge for roles, counts, and status tags. */
+    public static JLabel badge(String text, Color bg, Color fg, Color borderColor) {
+        JLabel label = new JLabel(text);
+        label.setFont(caption());
+        label.setOpaque(true);
+        label.setBackground(bg);
+        label.setForeground(fg);
+        label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(borderColor),
+                BorderFactory.createEmptyBorder(3, 8, 3, 8)));
+        return label;
     }
 
     /** Danger action button, always accompanied by a confirmation dialog. */

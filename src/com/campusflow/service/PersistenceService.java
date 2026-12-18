@@ -1,11 +1,17 @@
 package com.campusflow.service;
 
 import com.campusflow.model.Coursework;
+import com.campusflow.model.ExamSchedule;
 import com.campusflow.model.Module;
 import com.campusflow.model.StudyTask;
+import com.campusflow.model.TeachingSchedule;
+import com.campusflow.repository.CourseworkProgressRepository;
 import com.campusflow.repository.CourseworkRepository;
+import com.campusflow.repository.ExamScheduleRepository;
 import com.campusflow.repository.ModuleRepository;
 import com.campusflow.repository.StudyTaskRepository;
+import com.campusflow.repository.TeachingScheduleRepository;
+import com.campusflow.repository.UserRepository;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -52,14 +58,40 @@ public class PersistenceService {
     public void loadInto(ModuleRepository modules,
                          CourseworkRepository courseworks,
                          StudyTaskRepository tasks) throws IOException {
+        loadInto(modules, courseworks, tasks, null, null, null, null);
+    }
+
+    /**
+     * Loads saved records into all repositories, seeding a first-run data set
+     * when no file exists.
+     */
+    public void loadInto(ModuleRepository modules,
+                         CourseworkRepository courseworks,
+                         StudyTaskRepository tasks,
+                         UserRepository users,
+                         TeachingScheduleRepository schedules,
+                         ExamScheduleRepository exams,
+                         CourseworkProgressRepository progress) throws IOException {
         if (!store.exists()) {
-            seed(modules, courseworks, tasks);
+            seed(modules, courseworks, tasks, schedules, exams);
             return;
         }
         CsvStore.Snapshot snapshot = store.load();
         modules.replaceAll(snapshot.getModules());
         courseworks.replaceAll(snapshot.getCourseworks());
         tasks.replaceAll(snapshot.getTasks());
+        if (users != null) {
+            users.replaceAll(snapshot.getUsers());
+        }
+        if (schedules != null) {
+            schedules.replaceAll(snapshot.getSchedules());
+        }
+        if (exams != null) {
+            exams.replaceAll(snapshot.getExams());
+        }
+        if (progress != null) {
+            progress.replaceAll(snapshot.getProgressList());
+        }
     }
 
     /**
@@ -73,10 +105,23 @@ public class PersistenceService {
         store.save(modules.getAll(), courseworks.getAll(), tasks.getAll());
     }
 
-    /** Builds the first-run data set, including modules and a few study tasks. */
+    public void save(ModuleRepository modules,
+                     CourseworkRepository courseworks,
+                     StudyTaskRepository tasks,
+                     UserRepository users,
+                     TeachingScheduleRepository schedules,
+                     ExamScheduleRepository exams,
+                     CourseworkProgressRepository progress) throws IOException {
+        store.save(modules.getAll(), courseworks.getAll(), tasks.getAll(),
+                users.getAll(), schedules.getAll(), exams.getAll(), progress.getAll());
+    }
+
+    /** Builds the first-run data set, including modules, schedules, exams, and study tasks. */
     private void seed(ModuleRepository modules,
                       CourseworkRepository courseworks,
-                      StudyTaskRepository tasks) {
+                      StudyTaskRepository tasks,
+                      TeachingScheduleRepository schedules,
+                      ExamScheduleRepository exams) {
         modules.add(new Module("CS5001NI", "Computer Networks", 20));
         modules.add(new Module("CS5002NI", "Database Systems", 20));
         modules.add(new Module("CS5003NI", "Data Structures and Specialist Programming", 20));
@@ -85,6 +130,17 @@ public class PersistenceService {
         java.util.List<Coursework> seeded = SeedData.coursework();
         for (Coursework coursework : seeded) {
             courseworks.add(coursework);
+        }
+
+        if (schedules != null) {
+            for (TeachingSchedule s : SeedData.schedules()) {
+                schedules.add(s);
+            }
+        }
+        if (exams != null) {
+            for (ExamSchedule e : SeedData.exams()) {
+                exams.add(e);
+            }
         }
 
         // A small checklist so the Study Tasks screen is not empty on first run.

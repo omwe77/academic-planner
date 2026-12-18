@@ -31,8 +31,9 @@ ehthumbs.db
 Desktop.ini
 .DS_Store
 
-# ---- Local tooling (bundled Ant, screenshot helper) ----
+# ---- Local tooling and agent metadata ----
 tools/
+.freebuff/
 
 # ---- Logs ----
 *.log

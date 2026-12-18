@@ -2,6 +2,8 @@ package com.campusflow.view;
 
 import com.campusflow.controller.AppContext;
 import com.campusflow.controller.AppListener;
+import com.campusflow.model.Role;
+import com.campusflow.model.User;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -33,11 +35,15 @@ import java.util.Map;
  */
 public class MainFrame extends JFrame implements AppListener {
 
+    public static final String AUTH = "Auth";
     public static final String HOME = "Home";
     public static final String DASHBOARD = "Dashboard";
     public static final String COURSEWORK = "Coursework";
     public static final String MODULES = "Modules";
+    public static final String TIMETABLE = "Timetable";
+    public static final String EXAMS = "Examinations";
     public static final String STUDY_TASKS = "Study Tasks";
+    public static final String REPORTS = "Reports";
 
     private final AppContext context;
 
@@ -46,43 +52,69 @@ public class MainFrame extends JFrame implements AppListener {
     private final Map<String, Refreshable> screens = new LinkedHashMap<>();
     private final Map<String, JButton> navButtons = new LinkedHashMap<>();
 
+    private final AuthPanel authPanel;
+    private final JPanel sidebar;
+    private final JPanel topHeader;
+    private final JPanel statusBar;
+    private final JLabel breadcrumbLabel = new JLabel("Academic Planner Buddy / Overview");
+    private final JLabel roleBadge = Theme.badge("Role", Theme.PRIMARY_CONTAINER, Theme.PRIMARY_DARK, Theme.BORDER);
+    private final javax.swing.JTextField quickSearchField = new javax.swing.JTextField(18);
+    private final JLabel userLabel = new JLabel("Not signed in");
     private final JLabel statusLabel = new JLabel("Ready");
     private final JButton undoButton;
     private final JButton redoButton;
+    private final DashboardPanel dashboardPanel;
+    private final CourseworkPanel courseworkPanel;
 
     public MainFrame(AppContext context) {
-        super("CampusFlow - Academic Organiser");
+        super("Academic Planner Buddy");
 
         this.context = context;
         this.undoButton = Theme.secondaryButton("Undo");
         this.redoButton = Theme.secondaryButton("Redo");
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(1040, 700));
-        setSize(1180, 760);
+        setMinimumSize(new Dimension(1120, 740));
+        setSize(1340, 840);
         setLocationRelativeTo(null);
         getContentPane().setBackground(Theme.BACKGROUND);
 
-        HomePanel home = new HomePanel(context.getDashboardController(),
-                context.getCourseworkRepository(), this::showDashboard);
-        DashboardPanel dashboard = new DashboardPanel(context, this::showCoursework);
-        CourseworkPanel coursework = new CourseworkPanel(context);
+        this.authPanel = new AuthPanel(context, this::onAuthenticated);
+        content.add(authPanel, AUTH);
+
+        HomePanel home = new HomePanel(context, this::showDashboard);
+        this.dashboardPanel = new DashboardPanel(context, this::showScreen, this::navigateToCourseworkSearch);
+        this.courseworkPanel = new CourseworkPanel(context);
         ModulePanel modules = new ModulePanel(context);
+        TimetablePanel timetable = new TimetablePanel(context);
+        ExamPanel exams = new ExamPanel(context);
         StudyTaskPanel studyTasks = new StudyTaskPanel(context);
+        ReportsPanel reports = new ReportsPanel(context);
 
         addScreen(HOME, home);
-        addScreen(DASHBOARD, dashboard);
-        addScreen(COURSEWORK, coursework);
+        addScreen(DASHBOARD, dashboardPanel);
         addScreen(MODULES, modules);
+        addScreen(TIMETABLE, timetable);
+        addScreen(COURSEWORK, courseworkPanel);
+        addScreen(EXAMS, exams);
         addScreen(STUDY_TASKS, studyTasks);
+        addScreen(REPORTS, reports);
+
+        this.sidebar = buildSidebar();
+        this.topHeader = buildTopHeader();
+        this.statusBar = buildStatusBar();
+
+        JPanel workspace = new JPanel(new BorderLayout());
+        workspace.setBackground(Theme.BACKGROUND);
+        workspace.add(topHeader, BorderLayout.NORTH);
+        workspace.add(content, BorderLayout.CENTER);
+        workspace.add(statusBar, BorderLayout.SOUTH);
 
         setLayout(new BorderLayout());
-        add(buildSidebar(), BorderLayout.WEST);
-        add(content, BorderLayout.CENTER);
-        add(buildStatusBar(), BorderLayout.SOUTH);
+        add(sidebar, BorderLayout.WEST);
+        add(workspace, BorderLayout.CENTER);
 
-        showScreen(HOME);
-        refreshAll();
+        showAuth();
     }
 
     private void addScreen(String name, Refreshable screen) {
@@ -90,25 +122,73 @@ public class MainFrame extends JFrame implements AppListener {
         content.add((java.awt.Component) screen, name);
     }
 
+    private JPanel buildTopHeader() {
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setBackground(Theme.SURFACE);
+        header.setPreferredSize(new Dimension(0, 56));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                BorderFactory.createEmptyBorder(8, 24, 8, 24)));
+
+        breadcrumbLabel.setFont(Theme.bodyBold());
+        breadcrumbLabel.setForeground(Theme.TEXT);
+        header.add(breadcrumbLabel, BorderLayout.WEST);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
+        right.setOpaque(false);
+        quickSearchField.setToolTipText("Quick search coursework (press Enter)");
+        quickSearchField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER_STRONG),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+        quickSearchField.addActionListener(e -> {
+            String q = quickSearchField.getText();
+            navigateToCourseworkSearch(q);
+        });
+        JButton searchBtn = Theme.secondaryButton("Find");
+        searchBtn.addActionListener(e -> navigateToCourseworkSearch(quickSearchField.getText()));
+
+        right.add(new JLabel("Quick find:"));
+        right.add(quickSearchField);
+        right.add(searchBtn);
+        right.add(roleBadge);
+        header.add(right, BorderLayout.EAST);
+        return header;
+    }
+
     private JPanel buildSidebar() {
         JPanel sidebar = new JPanel();
-        sidebar.setBackground(new Color(0x0B, 0x14, 0x2A));
-        sidebar.setPreferredSize(new Dimension(220, 0));
+        sidebar.setBackground(Theme.SURFACE);
+        sidebar.setPreferredSize(new Dimension(256, 0));
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
-        sidebar.setBorder(BorderFactory.createEmptyBorder(24, 18, 18, 18));
+        sidebar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.BORDER),
+                BorderFactory.createEmptyBorder(20, 14, 16, 14)));
 
-        JLabel brand = new JLabel("CampusFlow");
-        brand.setForeground(Color.WHITE);
-        brand.setFont(new Font(Theme.h1().getName(), Font.BOLD, 22));
-        brand.setAlignmentX(LEFT_ALIGNMENT);
-        sidebar.add(brand);
-
-        JLabel tagline = new JLabel("Academic organiser");
-        tagline.setForeground(new Color(0x94, 0xA3, 0xB8));
+        JPanel brandBox = new JPanel(new BorderLayout(10, 0));
+        brandBox.setOpaque(false);
+        brandBox.setAlignmentX(LEFT_ALIGNMENT);
+        brandBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        JLabel emblem = new JLabel("APB", SwingConstants.CENTER);
+        emblem.setOpaque(true);
+        emblem.setBackground(Theme.NAVY);
+        emblem.setForeground(Color.WHITE);
+        emblem.setFont(Theme.caption());
+        emblem.setPreferredSize(new Dimension(36, 36));
+        JPanel brandText = new JPanel();
+        brandText.setOpaque(false);
+        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
+        JLabel brand = new JLabel("Academic Planner Buddy");
+        brand.setForeground(Theme.TEXT);
+        brand.setFont(new Font(Theme.h2().getName(), Font.BOLD, 14));
+        JLabel tagline = new JLabel("Institutional Workspace");
+        tagline.setForeground(Theme.MUTED);
         tagline.setFont(Theme.caption());
-        tagline.setAlignmentX(LEFT_ALIGNMENT);
-        sidebar.add(tagline);
-        sidebar.add(Box.createVerticalStrut(26));
+        brandText.add(brand);
+        brandText.add(tagline);
+        brandBox.add(emblem, BorderLayout.WEST);
+        brandBox.add(brandText, BorderLayout.CENTER);
+        sidebar.add(brandBox);
+        sidebar.add(Box.createVerticalStrut(20));
 
         for (String name : screens.keySet()) {
             JButton button = navButton(name);
@@ -120,9 +200,30 @@ public class MainFrame extends JFrame implements AppListener {
 
         sidebar.add(Box.createVerticalGlue());
 
-        JLabel storage = new JLabel("<html><body style='width:150px'>Data saved to<br>"
-                + "<b>~/.campusflow</b></body></html>");
-        storage.setForeground(new Color(0x94, 0xA3, 0xB8));
+        JPanel accountBox = new JPanel();
+        accountBox.setBackground(Theme.SURFACE_SUBTLE);
+        accountBox.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+        accountBox.setLayout(new BoxLayout(accountBox, BoxLayout.Y_AXIS));
+        accountBox.setAlignmentX(LEFT_ALIGNMENT);
+        accountBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+        userLabel.setForeground(Theme.TEXT);
+        userLabel.setFont(Theme.caption());
+        userLabel.setAlignmentX(LEFT_ALIGNMENT);
+        accountBox.add(userLabel);
+        accountBox.add(Box.createVerticalStrut(8));
+
+        JButton signOut = Theme.secondaryButton("Sign out");
+        signOut.setAlignmentX(LEFT_ALIGNMENT);
+        signOut.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        signOut.addActionListener(e -> signOut());
+        accountBox.add(signOut);
+        sidebar.add(accountBox);
+        sidebar.add(Box.createVerticalStrut(10));
+
+        JLabel storage = new JLabel("Storage: ~/.campusflow/data.csv");
+        storage.setForeground(Theme.MUTED);
         storage.setFont(Theme.caption());
         storage.setAlignmentX(LEFT_ALIGNMENT);
         sidebar.add(storage);
@@ -134,14 +235,30 @@ public class MainFrame extends JFrame implements AppListener {
         JButton button = new JButton(name);
         button.setHorizontalAlignment(SwingConstants.LEFT);
         button.setFont(Theme.body());
-        button.setForeground(new Color(0xCB, 0xD5, 0xE1));
-        button.setBackground(new Color(0x0B, 0x14, 0x2A));
+        button.setForeground(Theme.SECONDARY);
+        button.setBackground(Theme.SURFACE);
+        button.setContentAreaFilled(false);
         button.setOpaque(true);
-        button.setBorderPainted(false);
+        button.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         button.setFocusPainted(false);
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
         button.setAlignmentX(LEFT_ALIGNMENT);
         button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        button.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                if (!button.getBackground().equals(Theme.PRIMARY_CONTAINER)) {
+                    button.setBackground(Theme.SURFACE_SUBTLE);
+                }
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                if (!button.getBackground().equals(Theme.PRIMARY_CONTAINER)) {
+                    button.setBackground(Theme.SURFACE);
+                }
+            }
+        });
         return button;
     }
 
@@ -167,26 +284,74 @@ public class MainFrame extends JFrame implements AppListener {
         return bar;
     }
 
+    private void showAuth() {
+        sidebar.setVisible(false);
+        topHeader.setVisible(false);
+        statusBar.setVisible(false);
+        authPanel.showRoleSelection();
+        cards.show(content, AUTH);
+    }
+
+    private void onAuthenticated(User user) {
+        boolean isAdmin = user.getRole() == Role.ADMIN;
+        userLabel.setText("<html><b>" + user.getDisplayName() + "</b><br>" + user.getRole().getLabel() + "</html>");
+        roleBadge.setText(user.getRole().getLabel());
+        roleBadge.setBackground(isAdmin ? Theme.PRIMARY_CONTAINER : Theme.SUCCESS_CONTAINER);
+        roleBadge.setForeground(isAdmin ? Theme.PRIMARY_DARK : Theme.SUCCESS);
+        navButtons.get(MODULES).setVisible(isAdmin);
+        navButtons.get(STUDY_TASKS).setVisible(!isAdmin);
+        navButtons.get(REPORTS).setText(isAdmin ? "Reports" : "My Progress");
+        navButtons.get(TIMETABLE).setText(isAdmin ? "Teaching Timetable" : "My Timetable");
+        navButtons.get(COURSEWORK).setText(isAdmin ? "Coursework" : "My Coursework");
+        sidebar.setVisible(true);
+        topHeader.setVisible(true);
+        statusBar.setVisible(true);
+        dashboardPanel.clearFilters();
+        courseworkPanel.clearFilters();
+        context.getUndoManager().clear();
+        refreshAll();
+        showScreen(DASHBOARD);
+        setStatus("Signed in as " + user.getDisplayName() + " (" + user.getRole().getLabel() + ")");
+    }
+
+    private void signOut() {
+        context.getAuthService().logout();
+        context.getUndoManager().clear();
+        dashboardPanel.clearFilters();
+        courseworkPanel.clearFilters();
+        quickSearchField.setText("");
+        showAuth();
+    }
+
     /** Switches the visible screen and highlights its navigation button. */
     public void showScreen(String name) {
         cards.show(content, name);
         for (Map.Entry<String, JButton> entry : navButtons.entrySet()) {
             boolean active = entry.getKey().equals(name);
-            entry.getValue().setBackground(active ? Theme.PRIMARY : new Color(0x0B, 0x14, 0x2A));
-            entry.getValue().setForeground(active ? Color.WHITE : new Color(0xCB, 0xD5, 0xE1));
-            entry.getValue().setFont(active ? Theme.bodyBold() : Theme.body());
+            JButton b = entry.getValue();
+            b.setBackground(active ? Theme.PRIMARY_CONTAINER : Theme.SURFACE);
+            b.setForeground(active ? Theme.PRIMARY_DARK : Theme.SECONDARY);
+            b.setFont(active ? Theme.bodyBold() : Theme.body());
+            b.setBorder(active
+                    ? BorderFactory.createCompoundBorder(
+                            BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.PRIMARY),
+                            BorderFactory.createEmptyBorder(8, 9, 8, 12))
+                    : BorderFactory.createEmptyBorder(8, 12, 8, 12));
         }
+        String label = navButtons.containsKey(name) ? navButtons.get(name).getText() : name;
+        breadcrumbLabel.setText("Academic Planner Buddy  /  " + label);
         if (screens.containsKey(name)) {
             screens.get(name).refresh();
         }
     }
 
-    private void showDashboard() {
-        showScreen(DASHBOARD);
+    private void navigateToCourseworkSearch(String query) {
+        showScreen(COURSEWORK);
+        courseworkPanel.searchAndFilter(query);
     }
 
-    private void showCoursework() {
-        showScreen(COURSEWORK);
+    private void showDashboard() {
+        showScreen(DASHBOARD);
     }
 
     /** Refreshes every screen and the undo/redo affordances. */
@@ -216,7 +381,7 @@ public class MainFrame extends JFrame implements AppListener {
     @Override
     public void error(String message) {
         setStatus(message);
-        JOptionPane.showMessageDialog(this, message, "CampusFlow", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(this, message, "Academic Planner Buddy", JOptionPane.ERROR_MESSAGE);
     }
 
     /** Small helper used by panels that need a scrollable, padded content area. */

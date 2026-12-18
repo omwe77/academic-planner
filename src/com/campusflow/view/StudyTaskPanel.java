@@ -99,7 +99,12 @@ public class StudyTaskPanel extends JPanel implements Refreshable {
 
         JButton add = Theme.primaryButton("Add task");
         add.addActionListener(e -> addTask());
+        newTaskField.addActionListener(e -> addTask());
         row.add(add);
+
+        JButton edit = Theme.secondaryButton("Edit task");
+        edit.addActionListener(e -> editTask());
+        row.add(edit);
 
         JButton toggle = Theme.secondaryButton("Toggle done");
         toggle.addActionListener(e -> toggleTask());
@@ -144,6 +149,30 @@ public class StudyTaskPanel extends JPanel implements Refreshable {
         }
     }
 
+    private void editTask() {
+        StudyTask selected = taskList.getSelectedValue();
+        if (selected == null) {
+            messageLabel.setForeground(Theme.ERROR);
+            messageLabel.setText("Select a task first.");
+            return;
+        }
+        Object input = javax.swing.JOptionPane.showInputDialog(this,
+                "Edit task description:", "Edit study task",
+                javax.swing.JOptionPane.PLAIN_MESSAGE, null, null, selected.getTitle());
+        if (input == null) {
+            return;
+        }
+        try {
+            context.getStudyTaskController().update(selected.getId(), input.toString());
+            messageLabel.setForeground(Theme.SUCCESS);
+            messageLabel.setText("Task updated.");
+            reloadTasks();
+        } catch (ValidationException ex) {
+            messageLabel.setForeground(Theme.ERROR);
+            messageLabel.setText(ex.getMessage());
+        }
+    }
+
     private void toggleTask() {
         StudyTask selected = taskList.getSelectedValue();
         if (selected == null) {
@@ -162,8 +191,14 @@ public class StudyTaskPanel extends JPanel implements Refreshable {
             messageLabel.setText("Select a task first.");
             return;
         }
-        context.getStudyTaskController().delete(selected.getId());
-        reloadTasks();
+        int choice = javax.swing.JOptionPane.showConfirmDialog(this,
+                "Delete study task \"" + selected.getTitle() + "\"?",
+                "Delete study task", javax.swing.JOptionPane.YES_NO_OPTION,
+                javax.swing.JOptionPane.WARNING_MESSAGE);
+        if (choice == javax.swing.JOptionPane.YES_OPTION) {
+            context.getStudyTaskController().delete(selected.getId());
+            reloadTasks();
+        }
     }
 
     private void reloadTasks() {

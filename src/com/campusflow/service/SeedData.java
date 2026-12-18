@@ -1,11 +1,15 @@
 package com.campusflow.service;
 
 import com.campusflow.model.Coursework;
+import com.campusflow.model.ExamSchedule;
 import com.campusflow.model.Priority;
 import com.campusflow.model.Status;
+import com.campusflow.model.TeachingSchedule;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -51,6 +55,39 @@ public final class SeedData {
                 "CS5002NI", today.plusDays(6), 5.0, Priority.HIGH, Status.IN_PROGRESS));
 
         return courseworks;
+    }
+
+    /** @return realistic first-run teaching timetable entries */
+    public static List<TeachingSchedule> schedules() {
+        List<TeachingSchedule> list = new java.util.ArrayList<>();
+        list.add(new TeachingSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5003NI", "L5C1", DayOfWeek.MONDAY,
+                LocalTime.of(9, 0), LocalTime.of(11, 0), "LT-201", "Mr. Sudip Dahal"));
+        list.add(new TeachingSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5002NI", "L5C1", DayOfWeek.TUESDAY,
+                LocalTime.of(11, 30), LocalTime.of(13, 30), "Lab-3B", "Ms. Priya Sharma"));
+        list.add(new TeachingSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5001NI", "L5C1", DayOfWeek.WEDNESDAY,
+                LocalTime.of(14, 0), LocalTime.of(16, 0), "NetLab-1", "Mr. Bikash Thapa"));
+        list.add(new TeachingSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5004NI", "L5C1", DayOfWeek.THURSDAY,
+                LocalTime.of(10, 0), LocalTime.of(12, 0), "Room-402", "Dr. Anita Gurung"));
+        return list;
+    }
+
+    /** @return realistic first-run examination schedule entries */
+    public static List<ExamSchedule> exams() {
+        LocalDate today = LocalDate.now();
+        List<ExamSchedule> list = new java.util.ArrayList<>();
+        list.add(new ExamSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5003NI", "L5C1", today.plusDays(21),
+                LocalTime.of(9, 30), LocalTime.of(11, 30), "Main Hall A",
+                "Bring student ID; no programmable calculators."));
+        list.add(new ExamSchedule(com.campusflow.util.IdGenerator.nextId(),
+                "CS5002NI", "L5C1", today.plusDays(25),
+                LocalTime.of(13, 30), LocalTime.of(15, 30), "Exam Room 204",
+                "Closed-book SQL and normalisation paper."));
+        return list;
     }
 
     private static Coursework build(String title,

@@ -33,13 +33,10 @@ public final class Main {
 
             AppContext context = new AppContext();
             try {
-                context.getPersistenceService().loadInto(
-                        context.getModuleRepository(),
-                        context.getCourseworkRepository(),
-                        context.getStudyTaskRepository());
+                context.loadAll();
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(null,
-                        "CampusFlow could not read your saved data.\n\n" + ex.getMessage()
+                        "Academic Planner Buddy could not read your saved data.\n\n" + ex.getMessage()
                                 + "\n\nA new empty workspace will be used. Your existing file has not been changed.",
                         "Data could not be loaded", JOptionPane.ERROR_MESSAGE);
             }

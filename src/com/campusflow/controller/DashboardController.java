@@ -1,8 +1,16 @@
 package com.campusflow.controller;
 
 import com.campusflow.model.Coursework;
+import com.campusflow.model.ExamSchedule;
 import com.campusflow.model.Status;
+import com.campusflow.model.StudyTask;
+import com.campusflow.repository.CourseworkProgressRepository;
 import com.campusflow.repository.CourseworkRepository;
+import com.campusflow.repository.ExamScheduleRepository;
+import com.campusflow.repository.ModuleRepository;
+import com.campusflow.repository.StudyTaskRepository;
+import com.campusflow.repository.TeachingScheduleRepository;
+import com.campusflow.service.SearchSortService;
 
 import java.time.LocalDate;
 import java.time.temporal.WeekFields;
@@ -11,15 +19,58 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Derives the dashboard figures from live repository data on every call, so the
- * numbers cannot go stale after a CRUD operation.
+ * Derives dashboard figures from live repository data on every call,
+ * reflecting personal student progress when signed in as a Student.
  */
 public class DashboardController {
 
     private final CourseworkRepository courseworks;
+    private final CourseworkProgressRepository progress;
+    private final ExamScheduleRepository exams;
+    private final ModuleRepository modules;
+    private final TeachingScheduleRepository schedules;
+    private final StudyTaskRepository tasks;
+    private final SessionContext session;
 
     public DashboardController(CourseworkRepository courseworks) {
+        this(courseworks, null, null, null, null, null, null);
+    }
+
+    public DashboardController(CourseworkRepository courseworks,
+                               CourseworkProgressRepository progress,
+                               ExamScheduleRepository exams,
+                               SessionContext session) {
+        this(courseworks, progress, exams, null, null, null, session);
+    }
+
+    public DashboardController(CourseworkRepository courseworks,
+                               CourseworkProgressRepository progress,
+                               ExamScheduleRepository exams,
+                               ModuleRepository modules,
+                               TeachingScheduleRepository schedules,
+                               StudyTaskRepository tasks,
+                               SessionContext session) {
         this.courseworks = courseworks;
+        this.progress = progress;
+        this.exams = exams;
+        this.modules = modules;
+        this.schedules = schedules;
+        this.tasks = tasks;
+        this.session = session;
+    }
+
+    private Status effectiveStatus(Coursework coursework) {
+        if (session != null && session.isStudent() && progress != null) {
+            return progress.getStatus(coursework.getId(),
+                    session.getCurrentUser().getId(), Status.NOT_STARTED);
+        }
+        return coursework.getStatus();
+    }
+
+    private boolean isOverdue(Coursework coursework) {
+        return coursework.getDueDate() != null
+                && coursework.getDueDate().isBefore(LocalDate.now())
+                && effectiveStatus(coursework) != Status.SUBMITTED;
     }
 
     public int totalRecords() {
@@ -27,15 +78,37 @@ public class DashboardController {
     }
 
     public int submittedCount() {
-        return (int) courseworks.getAll().stream()
-                .filter(c -> c.getStatus() == Status.SUBMITTED)
-                .count();
+        int count = 0;
+        for (Coursework c : courseworks.getAll()) {
+            if (effectiveStatus(c) == Status.SUBMITTED) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public int overdueCount() {
-        return (int) courseworks.getAll().stream()
-                .filter(Coursework::isOverdue)
-                .count();
+        int count = 0;
+        for (Coursework c : courseworks.getAll()) {
+            if (isOverdue(c)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int upcomingExamCount() {
+        if (exams == null) {
+            return 0;
+        }
+        LocalDate today = LocalDate.now();
+        int count = 0;
+        for (ExamSchedule e : exams.getAll()) {
+            if (e.getExamDate() != null && !e.getExamDate().isBefore(today)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Records due within the next {@code days} days that are not submitted. */
@@ -46,12 +119,56 @@ public class DashboardController {
         for (Coursework coursework : courseworks.getAll()) {
             LocalDate due = coursework.getDueDate();
             if (due != null && !due.isBefore(today) && !due.isAfter(limit)
-                    && coursework.getStatus() != Status.SUBMITTED) {
+                    && effectiveStatus(coursework) != Status.SUBMITTED) {
                 result.add(coursework);
             }
         }
-        result.sort((a, b) -> a.getDueDate().compareTo(b.getDueDate()));
-        return result;
+        return SearchSortService.mergeSort(result, SearchSortService.BY_DUE_DATE_ASC);
+    }
+
+    public List<ExamSchedule> upcomingExams(int days) {
+        if (exams == null) {
+            return new ArrayList<>();
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate limit = today.plusDays(days);
+        List<ExamSchedule> result = new ArrayList<>();
+        for (ExamSchedule e : exams.getAll()) {
+            LocalDate d = e.getExamDate();
+            if (d != null && !d.isBefore(today) && !d.isAfter(limit)) {
+                result.add(e);
+            }
+        }
+        return SearchSortService.mergeSort(result, (a, b) -> a.getExamDate().compareTo(b.getExamDate()));
+    }
+
+    public int moduleCount() {
+        return modules == null ? 0 : modules.size();
+    }
+
+    public int timetableCount() {
+        return schedules == null ? 0 : schedules.size();
+    }
+
+    /** Completed and total personal study tasks for the current student (or all tasks if none). */
+    public String studyTaskCompletionSummary() {
+        if (tasks == null) {
+            return "0 / 0";
+        }
+        boolean filterStudent = session != null && session.isStudent();
+        String studentId = filterStudent ? session.getCurrentUser().getId() : null;
+        int done = 0;
+        int total = 0;
+        for (StudyTask t : tasks.getAll()) {
+            if (filterStudent && !studentId.equals(t.getStudentId())) {
+                continue;
+            }
+            total++;
+            if (t.isDone()) {
+                done++;
+            }
+        }
+        return done + " / " + total;
     }
 
     /** Estimated hours for work due in the current ISO week, excluding submitted work. */
@@ -64,7 +181,7 @@ public class DashboardController {
         double total = 0;
         for (Coursework coursework : courseworks.getAll()) {
             LocalDate due = coursework.getDueDate();
-            if (due == null || coursework.getStatus() == Status.SUBMITTED) {
+            if (due == null || effectiveStatus(coursework) == Status.SUBMITTED) {
                 continue;
             }
             if (due.getYear() == year && due.get(fields.weekOfWeekBasedYear()) == week) {
@@ -80,7 +197,7 @@ public class DashboardController {
         double total = 0;
         for (Coursework coursework : courseworks.getAll()) {
             LocalDate due = coursework.getDueDate();
-            if (due == null || coursework.getStatus() == Status.SUBMITTED) {
+            if (due == null || effectiveStatus(coursework) == Status.SUBMITTED) {
                 continue;
             }
             if (due.getYear() == today.getYear() && due.getMonth() == today.getMonth()) {

@@ -69,6 +69,9 @@ public class CourseworkFormDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(520, 480));
         setLocationRelativeTo(owner);
+        getRootPane().registerKeyboardAction(e -> dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
     private JPanel buildForm() {
@@ -188,7 +191,9 @@ public class CourseworkFormDialog extends JDialog {
                         descriptionArea.getText(),
                         module.getCode(),
                         dueDateField.getText(),
-                        hoursField.getText());
+                        hoursField.getText(),
+                        (Priority) priorityBox.getSelectedItem(),
+                        (Status) statusBox.getSelectedItem());
             } else {
                 context.getCourseworkController().update(
                         existing.getId(),

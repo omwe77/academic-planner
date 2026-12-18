@@ -11,7 +11,7 @@ import com.campusflow.service.ValidationException;
 import com.campusflow.service.ValidationService;
 import com.campusflow.util.IdGenerator;
 
-import java.io.IOException;
+import java.util.LinkedList;
 import java.util.List;
 
 /**
@@ -25,6 +25,8 @@ public class StudyTaskController {
     private final UndoManager undoManager;
     private final ValidationService validation;
     private final PersistenceService persistence;
+    private final SessionContext session;
+    private final Runnable saveAll;
 
     private AppListener listener;
 
@@ -33,23 +35,38 @@ public class StudyTaskController {
                                ModuleRepository modules,
                                UndoManager undoManager,
                                ValidationService validation,
-                               PersistenceService persistence) {
+                               PersistenceService persistence,
+                               SessionContext session,
+                               Runnable saveAll) {
         this.tasks = tasks;
         this.courseworks = courseworks;
         this.modules = modules;
         this.undoManager = undoManager;
         this.validation = validation;
         this.persistence = persistence;
+        this.session = session;
+        this.saveAll = saveAll;
     }
 
     public void setListener(AppListener listener) {
         this.listener = listener;
     }
 
-    /** @throws ValidationException when the title is empty */
+    /**
+     * Adds a task to an existing piece of coursework.
+     *
+     * @throws ValidationException when the coursework reference is missing or the title is empty
+     */
     public void add(String courseworkId, String title) throws ValidationException {
+        session.requireAuthenticated();
+        if (courseworkId == null || courseworkId.trim().isEmpty()) {
+            throw new ValidationException("Please choose a coursework for this task.");
+        }
+        if (courseworks.findById(courseworkId) == null) {
+            throw new ValidationException("That coursework record does not exist.");
+        }
         validation.validateTask(title);
-        StudyTask created = new StudyTask(IdGenerator.nextId(), courseworkId, title.trim(), false);
+        StudyTask created = new StudyTask(nextUniqueId(), courseworkId, currentOwnerId(), title.trim(), false);
         tasks.add(created);
 
         undoManager.push(new UndoAction("Add task \"" + created.getTitle() + "\"",
@@ -65,9 +82,45 @@ public class StudyTaskController {
         changed("Added study task");
     }
 
-    public void toggle(String taskId) {
+    /**
+     * Renames an existing study task owned by the current user.
+     *
+     * @throws ValidationException when the title is blank or exceeds 100 characters
+     */
+    public void update(String taskId, String newTitle) throws ValidationException {
+        session.requireAuthenticated();
         StudyTask task = tasks.findById(taskId);
-        if (task == null) {
+        if (task == null || !canModify(task)) {
+            throw new ValidationException("That study task could not be found.");
+        }
+        validation.validateTask(newTitle);
+        String before = task.getTitle();
+        String after = newTitle.trim();
+        task.setTitle(after);
+
+        undoManager.push(new UndoAction("Edit task \"" + before + "\"",
+                () -> {
+                    StudyTask current = tasks.findById(taskId);
+                    if (current != null) {
+                        current.setTitle(before);
+                    }
+                    changed("Task edit reverted");
+                },
+                () -> {
+                    StudyTask current = tasks.findById(taskId);
+                    if (current != null) {
+                        current.setTitle(after);
+                    }
+                    changed("Task edit reapplied");
+                }));
+
+        changed("Updated study task");
+    }
+
+    public void toggle(String taskId) {
+        session.requireAuthenticated();
+        StudyTask task = tasks.findById(taskId);
+        if (task == null || !canModify(task)) {
             return;
         }
         boolean before = task.isDone();
@@ -93,15 +146,17 @@ public class StudyTaskController {
     }
 
     public void delete(String taskId) {
+        session.requireAuthenticated();
         StudyTask removed = tasks.findById(taskId);
-        if (removed == null) {
+        if (removed == null || !canModify(removed)) {
             return;
         }
+        int position = tasks.indexOf(taskId);
         tasks.delete(taskId);
 
         undoManager.push(new UndoAction("Delete task \"" + removed.getTitle() + "\"",
                 () -> {
-                    tasks.add(removed);
+                    tasks.add(position, removed);
                     changed("Restored task");
                 },
                 () -> {
@@ -113,17 +168,51 @@ public class StudyTaskController {
     }
 
     public List<StudyTask> listFor(String courseworkId) {
-        return tasks.listFor(courseworkId);
+        List<StudyTask> all = tasks.listFor(courseworkId);
+        if (!session.isStudent()) {
+            return all;
+        }
+        String studentId = session.getCurrentUser().getId();
+        List<StudyTask> owned = new LinkedList<>();
+        for (StudyTask task : all) {
+            if (studentId.equals(task.getStudentId())) {
+                owned.add(task);
+            }
+        }
+        return owned;
+    }
+
+    private String currentOwnerId() {
+        return session.isAuthenticated() ? session.getCurrentUser().getId() : "local";
+    }
+
+    private boolean canModify(StudyTask task) {
+        if (!session.isAuthenticated()) {
+            return false;
+        }
+        if (!session.isStudent()) {
+            return true;
+        }
+        return session.getCurrentUser().getId().equals(task.getStudentId());
     }
 
     public StudyTaskRepository getRepository() {
         return tasks;
     }
 
+    /** Draws ids until one is unused, so a random collision cannot overwrite a task. */
+    private String nextUniqueId() {
+        String id = IdGenerator.nextId();
+        while (tasks.findById(id) != null) {
+            id = IdGenerator.nextId();
+        }
+        return id;
+    }
+
     private void changed(String message) {
         try {
-            persistence.save(modules, courseworks, tasks);
-        } catch (IOException ex) {
+            saveAll.run();
+        } catch (RuntimeException ex) {
             notifyError("Could not save your data: " + ex.getMessage());
         }
         if (listener != null) {

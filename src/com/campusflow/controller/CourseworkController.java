@@ -2,18 +2,23 @@ package com.campusflow.controller;
 
 import com.campusflow.model.Coursework;
 import com.campusflow.model.Status;
+import com.campusflow.model.StudyTask;
 import com.campusflow.model.UndoAction;
+import com.campusflow.repository.CourseworkProgressRepository;
 import com.campusflow.repository.CourseworkRepository;
 import com.campusflow.repository.ModuleRepository;
 import com.campusflow.repository.StudyTaskRepository;
 import com.campusflow.repository.UndoManager;
 import com.campusflow.service.PersistenceService;
+import com.campusflow.service.SearchSortService;
 import com.campusflow.service.ValidationException;
 import com.campusflow.service.ValidationService;
 import com.campusflow.util.IdGenerator;
 
-import java.io.IOException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Coordinates coursework CRUD: validate, mutate the model, record an undo action,
@@ -24,24 +29,33 @@ public class CourseworkController {
     private final CourseworkRepository courseworks;
     private final ModuleRepository modules;
     private final StudyTaskRepository tasks;
+    private final CourseworkProgressRepository progressRepository;
     private final UndoManager undoManager;
     private final ValidationService validation;
     private final PersistenceService persistence;
+    private final SessionContext session;
+    private final Runnable saveAll;
 
     private AppListener listener;
 
     public CourseworkController(CourseworkRepository courseworks,
                                 ModuleRepository modules,
                                 StudyTaskRepository tasks,
+                                CourseworkProgressRepository progressRepository,
                                 UndoManager undoManager,
                                 ValidationService validation,
-                                PersistenceService persistence) {
+                                PersistenceService persistence,
+                                SessionContext session,
+                                Runnable saveAll) {
         this.courseworks = courseworks;
         this.modules = modules;
         this.tasks = tasks;
+        this.progressRepository = progressRepository;
         this.undoManager = undoManager;
         this.validation = validation;
         this.persistence = persistence;
+        this.session = session;
+        this.saveAll = saveAll;
     }
 
     public void setListener(AppListener listener) {
@@ -58,8 +72,29 @@ public class CourseworkController {
                           String moduleCode,
                           String dueDateText,
                           String hoursText) throws ValidationException {
+        return add(title, description, moduleCode, dueDateText, hoursText,
+                com.campusflow.model.Priority.MEDIUM, Status.NOT_STARTED);
+    }
+
+    /**
+     * Creates a record with explicit priority and initial status.
+     *
+     * @throws ValidationException when a field is invalid
+     */
+    public Coursework add(String title,
+                          String description,
+                          String moduleCode,
+                          String dueDateText,
+                          String hoursText,
+                          com.campusflow.model.Priority priority,
+                          Status status) throws ValidationException {
+        session.requireAdmin();
         ValidationService.CourseworkInput input =
                 validation.validateCoursework(title, description, moduleCode, dueDateText, hoursText, modules);
+
+        com.campusflow.model.Priority chosenPriority =
+                priority == null ? com.campusflow.model.Priority.MEDIUM : priority;
+        Status chosenStatus = status == null ? Status.NOT_STARTED : status;
 
         Coursework created = new Coursework(IdGenerator.nextId(),
                 input.getTitle(),
@@ -67,8 +102,8 @@ public class CourseworkController {
                 input.getModuleCode(),
                 input.getDueDate(),
                 input.getEstimatedHours(),
-                com.campusflow.model.Priority.MEDIUM,
-                Status.NOT_STARTED,
+                chosenPriority,
+                chosenStatus,
                 LocalDateTime.now());
 
         courseworks.add(created);
@@ -99,6 +134,7 @@ public class CourseworkController {
                        String hoursText,
                        com.campusflow.model.Priority priority,
                        Status status) throws ValidationException {
+        session.requireAdmin();
         Coursework existing = courseworks.findById(id);
         if (existing == null) {
             throw new ValidationException("That coursework record no longer exists.");
@@ -127,15 +163,32 @@ public class CourseworkController {
 
     /** Deletes a record and every study task that belongs to it. */
     public void delete(String id) {
+        session.requireAdmin();
         Coursework removed = courseworks.delete(id);
         if (removed == null) {
             return;
         }
-        int removedTasks = tasks.deleteFor(id);
+        progressRepository.deleteForCoursework(id);
+
+        // Snapshot the tasks that cascade with this record, together with their list
+        // positions, so undo can put each one back exactly where it was.
+        List<StudyTask> cascade = new ArrayList<>();
+        List<Integer> positions = new ArrayList<>();
+        List<StudyTask> ordered = tasks.getAll();
+        for (int i = 0; i < ordered.size(); i++) {
+            if (id.equals(ordered.get(i).getCourseworkId())) {
+                cascade.add(ordered.get(i).copy());
+                positions.add(i);
+            }
+        }
+        tasks.deleteFor(id);
 
         undoManager.push(new UndoAction("Delete \"" + removed.getTitle() + "\"",
                 () -> {
                     courseworks.add(removed);
+                    for (int i = 0; i < cascade.size(); i++) {
+                        tasks.add(positions.get(i), cascade.get(i).copy());
+                    }
                     changed("Restored \"" + removed.getTitle() + "\"");
                 },
                 () -> {
@@ -144,39 +197,82 @@ public class CourseworkController {
                     changed("Deleted \"" + removed.getTitle() + "\" again");
                 }));
 
-        String suffix = removedTasks > 0 ? " and " + removedTasks + " study task(s)" : "";
+        String suffix = cascade.isEmpty() ? "" : " and " + cascade.size() + " study task(s)";
         changed("Deleted \"" + removed.getTitle() + "\"" + suffix);
     }
 
-    /** Cycles a record forward through the status values. */
+    /** Returns the status visible to the current user (student-personal or shared). */
+    public Status effectiveStatus(Coursework coursework) {
+        if (coursework == null) {
+            return Status.NOT_STARTED;
+        }
+        if (session.isStudent()) {
+            return progressRepository.getStatus(coursework.getId(),
+                    session.getCurrentUser().getId(), Status.NOT_STARTED);
+        }
+        return coursework.getStatus();
+    }
+
+    /** Cycles status forward: personal progress for Student, shared status for Admin. */
     public void advanceStatus(String id) {
+        session.requireAuthenticated();
         Coursework existing = courseworks.findById(id);
         if (existing == null) {
             return;
         }
-        Status before = existing.getStatus();
+        Status before = effectiveStatus(existing);
         Status next = before == Status.NOT_STARTED ? Status.IN_PROGRESS
                 : before == Status.IN_PROGRESS ? Status.SUBMITTED
                 : Status.NOT_STARTED;
-        existing.setStatus(next);
 
-        undoManager.push(new UndoAction("Status of \"" + existing.getTitle() + "\"",
-                () -> {
-                    Coursework current = courseworks.findById(id);
-                    if (current != null) {
-                        current.setStatus(before);
-                    }
-                    changed("Status reverted");
-                },
-                () -> {
-                    Coursework current = courseworks.findById(id);
-                    if (current != null) {
-                        current.setStatus(next);
-                    }
-                    changed("Status reapplied");
-                }));
+        if (session.isStudent()) {
+            String studentId = session.getCurrentUser().getId();
+            progressRepository.setStatus(id, studentId, next);
+            undoManager.push(new UndoAction("Progress of \"" + existing.getTitle() + "\"",
+                    () -> {
+                        progressRepository.setStatus(id, studentId, before);
+                        changed("Progress reverted");
+                    },
+                    () -> {
+                        progressRepository.setStatus(id, studentId, next);
+                        changed("Progress reapplied");
+                    }));
+        } else {
+            existing.setStatus(next);
+            undoManager.push(new UndoAction("Status of \"" + existing.getTitle() + "\"",
+                    () -> {
+                        Coursework current = courseworks.findById(id);
+                        if (current != null) {
+                            current.setStatus(before);
+                        }
+                        changed("Status reverted");
+                    },
+                    () -> {
+                        Coursework current = courseworks.findById(id);
+                        if (current != null) {
+                            current.setStatus(next);
+                        }
+                        changed("Status reapplied");
+                    }));
+        }
 
         changed("\"" + existing.getTitle() + "\" is now " + next.getLabel().toLowerCase());
+    }
+
+    public List<Coursework> sort(SearchSortService.SortField field, boolean ascending) {
+        return SearchSortService.sortCoursework(courseworks.getAll(), field, ascending);
+    }
+
+    public List<Coursework> binarySearchByTitle(String exactTitle) {
+        return SearchSortService.sortAndBinarySearchByTitle(courseworks.getAll(), exactTitle);
+    }
+
+    public List<Coursework> binarySearchByDate(LocalDate exactDate) {
+        return SearchSortService.sortAndBinarySearchByDate(courseworks.getAll(), exactDate);
+    }
+
+    public List<Coursework> linearSearch(String query) {
+        return SearchSortService.linearSearchCoursework(courseworks.getAll(), query);
     }
 
     public CourseworkRepository getRepository() {
@@ -214,8 +310,8 @@ public class CourseworkController {
 
     private void persist() {
         try {
-            persistence.save(modules, courseworks, tasks);
-        } catch (IOException ex) {
+            saveAll.run();
+        } catch (RuntimeException ex) {
             notifyError("Could not save your data: " + ex.getMessage());
         }
     }
