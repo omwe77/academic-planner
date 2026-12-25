@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * A single piece of coursework (the CampusFlow equivalent of the brief's "Expense").
+ * A single piece of coursework (the Academic Planner equivalent of the brief's "Expense").
  * This is the main record the application creates, reads, updates and deletes.
  */
 public class Coursework {
@@ -105,10 +105,6 @@ public class Coursework {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
     }
 
     /** True when the due date is before today and the work is not yet submitted. */

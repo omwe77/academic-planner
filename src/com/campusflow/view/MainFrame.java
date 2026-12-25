@@ -56,7 +56,7 @@ public class MainFrame extends JFrame implements AppListener {
     private final JPanel sidebar;
     private final JPanel topHeader;
     private final JPanel statusBar;
-    private final JLabel breadcrumbLabel = new JLabel("Academic Planner Buddy / Overview");
+    private final JLabel breadcrumbLabel = new JLabel("Academic Planner / Overview");
     private final JLabel roleBadge = Theme.badge("Role", Theme.PRIMARY_CONTAINER, Theme.PRIMARY_DARK, Theme.BORDER);
     private final javax.swing.JTextField quickSearchField = new javax.swing.JTextField(18);
     private final JLabel userLabel = new JLabel("Not signed in");
@@ -67,7 +67,7 @@ public class MainFrame extends JFrame implements AppListener {
     private final CourseworkPanel courseworkPanel;
 
     public MainFrame(AppContext context) {
-        super("Academic Planner Buddy");
+        super("Academic Planner");
 
         this.context = context;
         this.undoButton = Theme.secondaryButton("Undo");
@@ -168,7 +168,7 @@ public class MainFrame extends JFrame implements AppListener {
         brandBox.setOpaque(false);
         brandBox.setAlignmentX(LEFT_ALIGNMENT);
         brandBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        JLabel emblem = new JLabel("APB", SwingConstants.CENTER);
+        JLabel emblem = new JLabel("AP", SwingConstants.CENTER);
         emblem.setOpaque(true);
         emblem.setBackground(Theme.NAVY);
         emblem.setForeground(Color.WHITE);
@@ -177,10 +177,10 @@ public class MainFrame extends JFrame implements AppListener {
         JPanel brandText = new JPanel();
         brandText.setOpaque(false);
         brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
-        JLabel brand = new JLabel("Academic Planner Buddy");
+        JLabel brand = new JLabel("Academic Planner");
         brand.setForeground(Theme.TEXT);
         brand.setFont(new Font(Theme.h2().getName(), Font.BOLD, 14));
-        JLabel tagline = new JLabel("Institutional Workspace");
+        JLabel tagline = new JLabel("Coursework & Schedules");
         tagline.setForeground(Theme.MUTED);
         tagline.setFont(Theme.caption());
         brandText.add(brand);
@@ -339,7 +339,7 @@ public class MainFrame extends JFrame implements AppListener {
                     : BorderFactory.createEmptyBorder(8, 12, 8, 12));
         }
         String label = navButtons.containsKey(name) ? navButtons.get(name).getText() : name;
-        breadcrumbLabel.setText("Academic Planner Buddy  /  " + label);
+        breadcrumbLabel.setText("Academic Planner  /  " + label);
         if (screens.containsKey(name)) {
             screens.get(name).refresh();
         }
@@ -381,7 +381,7 @@ public class MainFrame extends JFrame implements AppListener {
     @Override
     public void error(String message) {
         setStatus(message);
-        JOptionPane.showMessageDialog(this, message, "Academic Planner Buddy", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(this, message, "Academic Planner", JOptionPane.ERROR_MESSAGE);
     }
 
     /** Small helper used by panels that need a scrollable, padded content area. */

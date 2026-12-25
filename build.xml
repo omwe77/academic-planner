@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-    Academic Planner Buddy - CS5003NI Coursework 1
+    Academic Planner - CS5003NI Coursework 1
     Apache Ant build file (mandatory technology per coursework page 10).
 
     Targets:
@@ -8,7 +8,7 @@
       ant compile  compile application sources into build/classes
       ant jar      build dist/AcademicPlanner.jar (runnable)
       ant run      run the application from source
-      ant test     compile and run the test harness, write evidence to docs/test-evidence
+      ant test     compile and run the test harness
 -->
 <project name="AcademicPlanner" default="jar" basedir=".">
 
@@ -18,7 +18,7 @@
     <property name="classes.dir"    value="${build.dir}/classes"/>
     <property name="test.classes.dir" value="${build.dir}/test-classes"/>
     <property name="dist.dir"       value="dist"/>
-    <property name="jar.file"       value="${dist.dir}/AcademicPlannerBuddy.jar"/>
+    <property name="jar.file"       value="${dist.dir}/AcademicPlanner.jar"/>
     <property name="main.class"     value="com.campusflow.Main"/>
     <property name="release"        value="17"/>
 
@@ -53,14 +53,14 @@
         <jar destfile="${jar.file}" basedir="${classes.dir}">
             <manifest>
                 <attribute name="Main-Class" value="${main.class}"/>
-                <attribute name="Implementation-Title" value="Academic Planner Buddy"/>
+                <attribute name="Implementation-Title" value="Academic Planner"/>
                 <attribute name="Implementation-Version" value="1.0.0"/>
             </manifest>
         </jar>
         <echo message="Built ${jar.file}"/>
     </target>
 
-    <target name="run" depends="compile" description="Run Academic Planner Buddy from compiled classes.">
+    <target name="run" depends="compile" description="Run Academic Planner from compiled classes.">
         <java classname="${main.class}" fork="true" classpath="${classes.dir}"/>
     </target>
 
@@ -78,7 +78,7 @@
     </target>
 
     <target name="test" depends="compile-tests" description="Run the test harness.">
-        <echo message="Running Academic Planner Buddy test harness..." />
+        <echo message="Running Academic Planner test harness..." />
         <java classname="com.campusflow.tests.TestRunner"
               fork="true"
               failonerror="true">

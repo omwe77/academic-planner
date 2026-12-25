@@ -54,7 +54,7 @@ public final class TestRunner {
     }
 
     public static void main(String[] args) {
-        System.out.println("Academic Planner Buddy test harness");
+        System.out.println("Academic Planner test harness");
         System.out.println("Date: " + LocalDateTime.now());
         System.out.println("Java: " + System.getProperty("java.version"));
         System.out.println("------------------------------------------------------------");
@@ -706,6 +706,11 @@ public final class TestRunner {
                         "admin2", "Rogue", "secret123".toCharArray(), "secret123".toCharArray()),
                 "already configured");
 
+        expectValidation("mismatched student registration passwords rejected",
+                () -> ctx.getAuthService().registerStudent(
+                        "stu_mismatch", "Mismatch", "pass123".toCharArray(), "pass999".toCharArray()),
+                "do not match");
+
         User s1 = ctx.getAuthService().registerStudent(
                 "stu1", "Alice", "pass123".toCharArray(), "pass123".toCharArray());
         User s2 = ctx.getAuthService().registerStudent(
@@ -751,6 +756,11 @@ public final class TestRunner {
         AppContext first = new AppContext(new PersistenceService(file));
         signInTestAdmin(first);
         first.getModuleController().add("CS5003NI", "DSA", "20");
+
+        expectValidation("timetable end time not after start time rejected",
+                () -> first.getTeachingScheduleController().add("CS5003NI", "L5C1", DayOfWeek.TUESDAY,
+                        "11:00", "09:00", "LT-1", "Mr. Dahal"),
+                "end time must be after start time");
 
         first.getTeachingScheduleController().add("CS5003NI", "L5C1", DayOfWeek.MONDAY,
                 "09:00", "11:00", "LT-1", "Mr. Dahal");
@@ -856,7 +866,7 @@ public final class TestRunner {
 
     private static Path tempDir() {
         try {
-            return Files.createTempDirectory("campusflow-test");
+            return Files.createTempDirectory("academic-planner-test");
         } catch (IOException ex) {
             throw new IllegalStateException("Could not create a temporary directory", ex);
         }

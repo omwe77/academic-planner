@@ -50,7 +50,7 @@ public class CsvStore {
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private static final String HEADER = "# Academic Planner Buddy data v2";
+    private static final String HEADER = "# Academic Planner data v2";
     private static final String KIND_MODULE = "MODULE";
     private static final String KIND_COURSEWORK = "COURSEWORK";
     private static final String KIND_TASK = "TASK";

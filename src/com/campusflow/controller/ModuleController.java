@@ -16,7 +16,7 @@ import com.campusflow.service.ValidationException;
 import com.campusflow.service.ValidationService;
 
 /**
- * Module CRUD. Module codes are the "categories" of CampusFlow, so this controller
+ * Module CRUD. Module codes are the "categories" of Academic Planner, so this controller
  * is where the brief's no-duplicate-category rule is enforced.
  */
 public class ModuleController {

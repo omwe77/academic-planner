@@ -56,8 +56,7 @@ public final class AppContext {
                 studyTaskRepository, progressRepository, undoManager, validationService,
                 persistenceService, sessionContext, this::saveAll);
         this.studyTaskController = new StudyTaskController(studyTaskRepository, courseworkRepository,
-                moduleRepository, undoManager, validationService, persistenceService,
-                sessionContext, this::saveAll);
+                undoManager, validationService, sessionContext, this::saveAll);
         this.dashboardController = new DashboardController(courseworkRepository,
                 progressRepository, examScheduleRepository, moduleRepository,
                 teachingScheduleRepository, studyTaskRepository, sessionContext);
@@ -93,20 +92,12 @@ public final class AppContext {
         return studyTaskRepository;
     }
 
-    public UserRepository getUserRepository() {
-        return userRepository;
-    }
-
     public TeachingScheduleRepository getTeachingScheduleRepository() {
         return teachingScheduleRepository;
     }
 
     public ExamScheduleRepository getExamScheduleRepository() {
         return examScheduleRepository;
-    }
-
-    public CourseworkProgressRepository getProgressRepository() {
-        return progressRepository;
     }
 
     public UndoManager getUndoManager() {

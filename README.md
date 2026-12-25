@@ -1,4 +1,4 @@
-# Academic Planner Buddy
+# Academic Planner
 
 An offline-first desktop academic management application built with **Java**, **Swing (`JFrame`)**, and **Apache Ant** for university teachers/administrators and students (CS5003NI Data Structures and Specialist Programming).
 
@@ -38,7 +38,7 @@ An offline-first desktop academic management application built with **Java**, **
 | **Binary Search** | `SearchSortService.binarySearchByTitle`, `binarySearchByDate` | Hand-implemented $O(\log n)$ exact lookup with explicit sorted-list precondition check and duplicate-key expansion (pre-sorted via Merge Sort when invoked from UI) |
 | **Linear Search** | `SearchSortService.linearSearchCoursework` | Hand-implemented $O(n)$ case-insensitive partial match across title, description, and formatted due date (`yyyy-MM-dd`) |
 
-*(Domain note: The coursework brief's example scenario mentions sorting by expense amount and due date; since the brief prohibits implementing the Personal Expenses Management System, Academic Planner Buddy adapts numeric sorting to `estimatedHours` alongside `dueDate` and `title`.)*
+*(Domain note: The coursework brief's example scenario mentions sorting by expense amount and due date; since the brief prohibits implementing the Personal Expenses Management System, Academic Planner adapts numeric sorting to `estimatedHours` alongside `dueDate` and `title`.)*
 
 ---
 
@@ -57,15 +57,15 @@ From the repository root:
 ```bash
 ant clean       # remove build/ and dist/
 ant compile     # compile src/ into build/classes
-ant test        # compile and run the 132-assertion test harness
-ant jar         # package dist/AcademicPlannerBuddy.jar
-ant run         # run Academic Planner Buddy from compiled classes
+ant test        # compile and run the 134-assertion test harness
+ant jar         # package dist/AcademicPlanner.jar
+ant run         # run Academic Planner from compiled classes
 ```
 
 Run the packaged JAR directly:
 
 ```bash
-java -jar dist/AcademicPlannerBuddy.jar
+java -jar dist/AcademicPlanner.jar
 ```
 
 On Windows, you can also run `run.bat` after `ant jar`.

@@ -118,9 +118,9 @@ public class ReportsPanel extends JPanel implements Refreshable {
 
     private void exportCsv() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Export Academic Planner Buddy Summary");
+        chooser.setDialogTitle("Export Academic Planner Summary");
         chooser.setFileFilter(new FileNameExtensionFilter("CSV files (*.csv)", "csv"));
-        chooser.setSelectedFile(new File("academic-planner-buddy-report.csv"));
+        chooser.setSelectedFile(new File("academic-planner-report.csv"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -132,7 +132,7 @@ public class ReportsPanel extends JPanel implements Refreshable {
             writeReportCsv(target);
             JOptionPane.showMessageDialog(this,
                     "Report exported to:\n" + target.toAbsolutePath(),
-                    "Academic Planner Buddy", JOptionPane.INFORMATION_MESSAGE);
+                    "Academic Planner", JOptionPane.INFORMATION_MESSAGE);
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(this,
                     "Could not export report: " + ex.getMessage(),

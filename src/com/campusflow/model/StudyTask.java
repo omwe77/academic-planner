@@ -29,10 +29,6 @@ public class StudyTask {
         return studentId;
     }
 
-    public void setStudentId(String studentId) {
-        this.studentId = (studentId == null || studentId.trim().isEmpty()) ? "local" : studentId.trim();
-    }
-
     public String getId() {
         return id;
     }
@@ -43,10 +39,6 @@ public class StudyTask {
 
     public String getCourseworkId() {
         return courseworkId;
-    }
-
-    public void setCourseworkId(String courseworkId) {
-        this.courseworkId = courseworkId;
     }
 
     public String getTitle() {

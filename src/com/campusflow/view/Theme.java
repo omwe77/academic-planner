@@ -16,7 +16,7 @@ import java.util.Arrays;
 /**
  * Design tokens and small styling helpers.
  *
- * <p>All colours below are the validated pairs from the master plan, so every
+ * <p>All colours below are accessible pairs, so every
  * combination used in the application has a measured WCAG contrast ratio. Status
  * is never communicated by colour alone: each status also carries a text label.</p>
  */
@@ -37,16 +37,10 @@ public final class Theme {
     public static final Color SUCCESS = new Color(0x0F, 0x9D, 0x8A);
     public static final Color SUCCESS_CONTAINER = new Color(0xEC, 0xFD, 0xF9);
     public static final Color WARNING = new Color(0xE5, 0xA0, 0x00);
-    public static final Color WARNING_TEXT = new Color(0x8A, 0x5A, 0x00);
-    public static final Color WARNING_CONTAINER = new Color(0xFE, 0xF7, 0xE0);
     public static final Color ERROR = new Color(0xDC, 0x4C, 0x4C);
-    public static final Color ERROR_CONTAINER = new Color(0xFE, 0xF2, 0xF2);
     public static final Color PURPLE = new Color(0x76, 0x64, 0xC8);
-    public static final Color PURPLE_CONTAINER = new Color(0xF3, 0xF1, 0xFC);
 
-    public static final int GAP = 8;
     public static final int PAD = 16;
-    public static final int RADIUS = 6;
 
     private static final String FONT_FAMILY = pickFontFamily();
     private static final String MONO_FAMILY = pickMonoFamily();
@@ -150,12 +144,6 @@ public final class Theme {
         return panel;
     }
 
-    public static Border sectionBorder(String title) {
-        return BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(BorderFactory.createLineBorder(BORDER), title),
-                BorderFactory.createEmptyBorder(4, 8, 8, 8));
-    }
-
     /**
      * Primary action button.
      *
@@ -256,17 +244,6 @@ public final class Theme {
         JButton button = secondaryButton(text);
         button.setForeground(ERROR);
         return button;
-    }
-
-    /** Colour used for a status label. */
-    public static Color statusColour(String statusLabel) {
-        if (statusLabel.startsWith("Submitted")) {
-            return SUCCESS;
-        }
-        if (statusLabel.startsWith("In progress")) {
-            return PRIMARY;
-        }
-        return SECONDARY;
     }
 
     /** Colour used for a due-date label. */

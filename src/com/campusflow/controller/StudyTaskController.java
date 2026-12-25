@@ -3,10 +3,8 @@ package com.campusflow.controller;
 import com.campusflow.model.StudyTask;
 import com.campusflow.model.UndoAction;
 import com.campusflow.repository.CourseworkRepository;
-import com.campusflow.repository.ModuleRepository;
 import com.campusflow.repository.StudyTaskRepository;
 import com.campusflow.repository.UndoManager;
-import com.campusflow.service.PersistenceService;
 import com.campusflow.service.ValidationException;
 import com.campusflow.service.ValidationService;
 import com.campusflow.util.IdGenerator;
@@ -21,10 +19,8 @@ public class StudyTaskController {
 
     private final StudyTaskRepository tasks;
     private final CourseworkRepository courseworks;
-    private final ModuleRepository modules;
     private final UndoManager undoManager;
     private final ValidationService validation;
-    private final PersistenceService persistence;
     private final SessionContext session;
     private final Runnable saveAll;
 
@@ -32,18 +28,14 @@ public class StudyTaskController {
 
     public StudyTaskController(StudyTaskRepository tasks,
                                CourseworkRepository courseworks,
-                               ModuleRepository modules,
                                UndoManager undoManager,
                                ValidationService validation,
-                               PersistenceService persistence,
                                SessionContext session,
                                Runnable saveAll) {
         this.tasks = tasks;
         this.courseworks = courseworks;
-        this.modules = modules;
         this.undoManager = undoManager;
         this.validation = validation;
-        this.persistence = persistence;
         this.session = session;
         this.saveAll = saveAll;
     }

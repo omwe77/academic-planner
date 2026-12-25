@@ -72,10 +72,6 @@ public class UndoManager {
         return true;
     }
 
-    public int undoDepth() {
-        return undoStack.size();
-    }
-
     public void clear() {
         undoStack.clear();
         redoStack.clear();

@@ -71,9 +71,9 @@ public class AuthPanel extends JPanel {
         JPanel card = sizedCard(640);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
 
-        JLabel title = Theme.heading("Academic Planner Buddy");
+        JLabel title = Theme.heading("Academic Planner");
         title.setAlignmentX(LEFT_ALIGNMENT);
-        JLabel sub = Theme.subheading("Select your workspace role to continue.");
+        JLabel sub = Theme.subheading("Select a role to sign in.");
         sub.setAlignmentX(LEFT_ALIGNMENT);
 
         card.add(title);

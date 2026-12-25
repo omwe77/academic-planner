@@ -3,7 +3,6 @@ package com.campusflow.view;
 import com.campusflow.controller.AppContext;
 import com.campusflow.controller.DashboardController;
 import com.campusflow.model.Coursework;
-import com.campusflow.repository.CourseworkRepository;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -21,10 +20,9 @@ public class HomePanel extends JPanel implements Refreshable {
 
     private final AppContext context;
     private final DashboardController dashboard;
-    private final CourseworkRepository courseworks;
     private final Runnable openDashboard;
 
-    private final JLabel titleLabel = Theme.heading("Welcome to Academic Planner Buddy");
+    private final JLabel titleLabel = Theme.heading("Welcome to Academic Planner");
     private final JLabel summary = new JLabel();
     private final JLabel weekValue = new JLabel();
     private final JLabel monthValue = new JLabel();
@@ -32,20 +30,8 @@ public class HomePanel extends JPanel implements Refreshable {
     private final JPanel focusList = new JPanel();
 
     public HomePanel(AppContext context, Runnable openDashboard) {
-        this(context, context.getDashboardController(), context.getCourseworkRepository(), openDashboard);
-    }
-
-    public HomePanel(DashboardController dashboard, CourseworkRepository courseworks, Runnable openDashboard) {
-        this(null, dashboard, courseworks, openDashboard);
-    }
-
-    private HomePanel(AppContext context,
-                      DashboardController dashboard,
-                      CourseworkRepository courseworks,
-                      Runnable openDashboard) {
         this.context = context;
-        this.dashboard = dashboard;
-        this.courseworks = courseworks;
+        this.dashboard = context.getDashboardController();
         this.openDashboard = openDashboard;
 
         setLayout(new BorderLayout());
@@ -133,7 +119,7 @@ public class HomePanel extends JPanel implements Refreshable {
         if (context != null && context.getSessionContext().isAuthenticated()) {
             titleLabel.setText("Welcome back, " + context.getSessionContext().getCurrentUser().getDisplayName());
         } else {
-            titleLabel.setText("Welcome to Academic Planner Buddy");
+            titleLabel.setText("Welcome to Academic Planner");
         }
         summary.setText(dashboard.homeSummary());
         weekValue.setText(String.format("%.1f", dashboard.hoursThisWeek()));

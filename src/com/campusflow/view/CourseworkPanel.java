@@ -30,9 +30,8 @@ import java.util.List;
 /**
  * The coursework list: a table plus an add/edit/delete toolbar.
  *
- * <p>Sorting is deliberately not enabled on the table (no auto row sorter) because
- * the assessed sort algorithms arrive in Milestone 2; letting Swing sort silently
- * would replace the marked feature with a library call.</p>
+ * <p>Sorting is deliberately disabled on the JTable row sorter so every sort
+ * action runs through the application's Merge Sort implementation.</p>
  */
 public class CourseworkPanel extends JPanel implements Refreshable {
 

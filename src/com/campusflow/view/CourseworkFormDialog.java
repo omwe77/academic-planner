@@ -8,8 +8,6 @@ import com.campusflow.model.Status;
 import com.campusflow.service.ValidationException;
 
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;

@@ -100,7 +100,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         header.setOpaque(false);
         header.setAlignmentX(LEFT_ALIGNMENT);
         header.add(headingLabel, BorderLayout.WEST);
-        JLabel live = Theme.caption(dashboard.weekLabel() + " · live repository data");
+        JLabel live = Theme.caption(dashboard.weekLabel());
         live.setHorizontalAlignment(SwingConstants.RIGHT);
         header.add(live, BorderLayout.EAST);
         body.add(header);
