@@ -12,7 +12,7 @@ data/
 *.csv
 backups/
 exports/
-.campusflow/
+.academicplanner/
 
 # ---- IDE / editor ----
 .idea/

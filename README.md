@@ -77,7 +77,7 @@ On Windows, you can also run `run.bat` after `ant jar`.
 Application data is stored outside the repository at:
 
 ```text
-<user home>/.campusflow/data.csv
+<user home>/.academicplanner/data.csv
 ```
 
 Writes use a temporary file followed by atomic move (with safe replace fallback on cloud-synced folders), and malformed lines raise `IOException` reporting the exact line number.

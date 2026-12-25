@@ -19,7 +19,7 @@
     <property name="test.classes.dir" value="${build.dir}/test-classes"/>
     <property name="dist.dir"       value="dist"/>
     <property name="jar.file"       value="${dist.dir}/AcademicPlanner.jar"/>
-    <property name="main.class"     value="com.campusflow.Main"/>
+    <property name="main.class"     value="com.academicplanner.Main"/>
     <property name="release"        value="17"/>
 
     <!--
@@ -79,7 +79,7 @@
 
     <target name="test" depends="compile-tests" description="Run the test harness.">
         <echo message="Running Academic Planner test harness..." />
-        <java classname="com.campusflow.tests.TestRunner"
+        <java classname="com.academicplanner.tests.TestRunner"
               fork="true"
               failonerror="true">
             <classpath>
