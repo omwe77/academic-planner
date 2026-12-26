@@ -8,20 +8,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Hand-implemented sorting and searching algorithms for Academic Planner.
- *
- * <p>Algorithms implemented without library sort/search shortcuts:</p>
- * <ul>
- *   <li><strong>Merge Sort</strong>: stable, {@code O(n log n)} worst-case time,
- *       {@code O(n)} auxiliary space.</li>
- *   <li><strong>Binary Search</strong>: {@code O(log n)} exact lookup on a list
- *       that is already sorted by the matching comparator, with duplicate-key
- *       expansion so every matching record is returned.</li>
- *   <li><strong>Linear Search</strong>: {@code O(n)} case-insensitive partial
- *       match across title, description, and due date.</li>
- * </ul>
- */
+// Manual Merge Sort (O(n log n), stable), Binary Search (O(log n), sorted input),
+// and case-insensitive Linear Search (O(n)) for coursework.
 public final class SearchSortService {
 
     public enum SortField {

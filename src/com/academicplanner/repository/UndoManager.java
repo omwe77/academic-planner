@@ -4,12 +4,7 @@ import com.academicplanner.model.UndoAction;
 
 import java.util.Stack;
 
-/**
- * Undo/redo history built on {@link Stack}, the assessed structure for LIFO undo.
- *
- * <p>Undoing pops from the undo stack and pushes onto the redo stack; performing a
- * new action clears the redo stack, as in any editor.</p>
- */
+// LIFO undo/redo history using two Stacks. New actions clear the redo stack.
 public class UndoManager {
 
     private final Stack<UndoAction> undoStack = new Stack<>();

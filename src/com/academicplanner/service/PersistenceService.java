@@ -17,13 +17,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-/**
- * Coordinates loading and saving between the repositories and the CSV file.
- *
- * <p>Data always lives in {@code <user home>/.academicplanner/data.csv}, never next to
- * the jar and never inside the repository, so publishing the project cannot leak
- * a student's records.</p>
- */
+// Loads and saves app data to ~/.academicplanner/data.csv (outside the repo).
 public class PersistenceService {
 
     private final CsvStore store;

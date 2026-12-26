@@ -31,21 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Reads and writes the single CSV data file.
- *
- * <p>Storage design:</p>
- * <ul>
- *   <li>one file, owned by the user profile directory, never inside the repository;</li>
- *   <li>each line is prefixed with a record type so all three record kinds can share
- *       one file without a fragile section marker;</li>
- *   <li>saving writes a temporary file and then moves it into place, so a crash
- *       cannot leave a half-written data file.</li>
- * </ul>
- *
- * <p>Every I/O failure is reported as {@link IOException}, which the requirement
- * asks to be handled explicitly at the top level.</p>
- */
+// Reads and writes ~/.academicplanner/data.csv using prefixed record lines and atomic temp-file saves.
 public class CsvStore {
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

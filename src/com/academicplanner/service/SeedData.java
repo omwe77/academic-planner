@@ -12,13 +12,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
-/**
- * Creates the demonstration records loaded on first run.
- *
- * <p>The coursework brief requires at least five records to be present when the
- * dashboard opens (page 5). Seeding only happens when no data file exists, so a
- * student's own records are never overwritten.</p>
- */
+// Initial sample records seeded on first launch when no data.csv exists yet.
 public final class SeedData {
 
     private SeedData() {

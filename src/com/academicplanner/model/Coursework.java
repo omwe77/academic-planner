@@ -3,10 +3,7 @@ package com.academicplanner.model;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/**
- * A single piece of coursework (the Academic Planner equivalent of the brief's "Expense").
- * This is the main record the application creates, reads, updates and deletes.
- */
+// Core coursework assignment record used across CRUD, search, and sorting.
 public class Coursework {
 
     private String id;

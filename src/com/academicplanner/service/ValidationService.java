@@ -7,19 +7,7 @@ import com.academicplanner.util.DateUtils;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
-/**
- * All input rules in one place, so controllers and views stay thin and every rule
- * has exactly one implementation.
- *
- * <p>Rules covered (coursework brief page 6):</p>
- * <ul>
- *   <li>no duplicate category/module codes;</li>
- *   <li>title must not be empty;</li>
- *   <li>due date must be a real date inside a reasonable range;</li>
- *   <li>estimated hours must be a number and must not be negative;</li>
- *   <li>every failure produces a clear, specific message.</li>
- * </ul>
- */
+// Shared input validation rules for modules, coursework, dates, hours, and study tasks.
 public class ValidationService {
 
     /** @throws ValidationException when the module fields are not acceptable */

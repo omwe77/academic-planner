@@ -8,17 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 
-/**
- * Owns every coursework record in the running application.
- *
- * <p>Two assessed data structures live here:</p>
- * <ul>
- *   <li>an {@link ArrayList} as the primary indexed collection used by tables and
- *       by the M2 sorting/searching algorithms;</li>
- *   <li>a bounded {@link Queue} (FIFO) holding the most recently added records for
- *       the dashboard's "Recently added" feed.</li>
- * </ul>
- */
+// Stores coursework in an ArrayList and tracks the 5 newest entries in a FIFO Queue.
 public class CourseworkRepository {
 
     /** How many recently added records the dashboard feed keeps. */

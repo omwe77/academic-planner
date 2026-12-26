@@ -8,14 +8,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
-/**
- * Academic Planner entry point.
- *
- * <p>
- * Start-up order matters: the theme is installed first, then persisted data is
- * loaded, and only then is the window shown so the dashboard never flashes
- * empty.</p>
- */
+// App entry point: apply theme, load saved data, then show the main window.
 public final class Main {
 
     private Main() {

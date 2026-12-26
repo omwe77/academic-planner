@@ -7,12 +7,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Stores checklist items in a {@link LinkedList}, the assessed structure for this
- * record type: tasks are inserted and removed frequently at arbitrary positions and
- * are never accessed by index for the table, which is exactly the access pattern a
- * linked list handles cheaply.
- */
+// Checklist items stored in a LinkedList for easy insert/remove at any position.
 public class StudyTaskRepository {
 
     private final LinkedList<StudyTask> tasks = new LinkedList<>();

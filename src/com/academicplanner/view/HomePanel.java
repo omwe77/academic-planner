@@ -12,10 +12,7 @@ import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.util.List;
 
-/**
- * Home screen: a welcome message plus a summary of the student's workload.
- * This satisfies the brief's Home Screen requirement (page 6).
- */
+// Home screen showing a welcome message, workload totals, and upcoming deadlines.
 public class HomePanel extends JPanel implements Refreshable {
 
     private final AppContext context;

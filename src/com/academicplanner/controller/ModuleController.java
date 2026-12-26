@@ -15,10 +15,7 @@ import com.academicplanner.service.PersistenceService;
 import com.academicplanner.service.ValidationException;
 import com.academicplanner.service.ValidationService;
 
-/**
- * Module CRUD. Module codes are the "categories" of Academic Planner, so this controller
- * is where the brief's no-duplicate-category rule is enforced.
- */
+// Module CRUD and duplicate module-code checks.
 public class ModuleController {
 
     private final ModuleRepository modules;
