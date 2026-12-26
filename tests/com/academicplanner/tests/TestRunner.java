@@ -39,10 +39,11 @@ import java.util.Set;
 /**
  * Dependency-free test harness.
  *
- * <p>Run with {@code ant test}. A successful check prints {@code PASS} and the test
- * name; a failing check prints {@code FAIL}, the test name and the actual observed
- * value, and the process exits non-zero so the Ant build stops. The output file is
- * the test evidence for the report.</p>
+ * <p>
+ * Run with {@code ant test}. A successful check prints {@code PASS} and the
+ * test name; a failing check prints {@code FAIL}, the test name and the actual
+ * observed value, and the process exits non-zero so the Ant build stops. The
+ * output file is the test evidence for the report.</p>
  */
 public final class TestRunner {
 
@@ -90,6 +91,7 @@ public final class TestRunner {
     }
 
     private interface TestGroup {
+
         void execute() throws Exception;
     }
 
@@ -104,7 +106,6 @@ public final class TestRunner {
     }
 
     // ------------------------------------------------------------------ tests
-
     private static void validationTests() throws Exception {
         ValidationService validation = new ValidationService();
         ModuleRepository modules = new ModuleRepository();
@@ -270,7 +271,7 @@ public final class TestRunner {
         check("listFor returns only the requested coursework", onlyFirst && forFirst.size() == 3, forFirst.size());
         check("listFor keeps insertion order",
                 "Draft the introduction".equals(forFirst.get(0).getTitle())
-                        && "Collect evidence".equals(forFirst.get(1).getTitle()),
+                && "Collect evidence".equals(forFirst.get(1).getTitle()),
                 titles(forFirst));
         check("listFor for another coursework is separate",
                 repository.listFor(second.getId()).size() == 1, repository.listFor(second.getId()).size());
@@ -293,7 +294,7 @@ public final class TestRunner {
         int cascaded = repository.deleteFor(second.getId());
         check("deleteFor removes only the matching coursework's tasks",
                 cascaded == 1 && repository.size() == beforeDeleteFor - 1
-                        && repository.listFor(first.getId()).size() == 2,
+                && repository.listFor(first.getId()).size() == 2,
                 cascaded + " removed, " + repository.size() + " left");
 
         int sizeBeforeDuplicate = repository.size();
@@ -303,7 +304,7 @@ public final class TestRunner {
                 "already exists");
         check("duplicate rejection leaves the existing record intact",
                 repository.size() == sizeBeforeDuplicate
-                        && titleBeforeDuplicate.equals(repository.findById(created.getId()).getTitle()),
+                && titleBeforeDuplicate.equals(repository.findById(created.getId()).getTitle()),
                 repository.size());
 
         StudyTaskRepository atomicRepository = new StudyTaskRepository();
@@ -342,7 +343,7 @@ public final class TestRunner {
         undoCourseworks.redo();
         check("redo of task creation restores the task",
                 undoRepository.size() == 1
-                        && "One".equals(undoRepository.listFor(coursework.getId()).get(0).getTitle()),
+                && "One".equals(undoRepository.listFor(coursework.getId()).get(0).getTitle()),
                 titles(undoRepository.getAll()));
 
         String toggledId = undoRepository.listFor(coursework.getId()).get(0).getId();
@@ -384,7 +385,7 @@ public final class TestRunner {
         cascadeCourseworks.delete(doomedId);
         check("deleting coursework cascades to its tasks",
                 cascadeRepository.size() == 1
-                        && cascadeCourseworks.getRepository().findById(doomedId) == null,
+                && cascadeCourseworks.getRepository().findById(doomedId) == null,
                 titles(cascadeRepository.getAll()));
 
         cascadeCourseworks.undo();
@@ -395,8 +396,8 @@ public final class TestRunner {
                 cascadeRepository.size() == 4, titles(cascadeRepository.getAll()));
         check("restored tasks keep their completion states",
                 cascadeRepository.findById(taskAId) != null && cascadeRepository.findById(taskAId).isDone()
-                        && cascadeRepository.findById(taskBId) != null
-                        && !cascadeRepository.findById(taskBId).isDone(),
+                && cascadeRepository.findById(taskBId) != null
+                && !cascadeRepository.findById(taskBId).isDone(),
                 titles(cascadeRepository.getAll()));
         check("restored tasks keep their global order",
                 "Task A, Task D, Task B, Task C".equals(titles(cascadeRepository.getAll())),
@@ -405,7 +406,7 @@ public final class TestRunner {
         cascadeCourseworks.redo();
         check("redoing coursework deletion removes the tasks again",
                 cascadeRepository.size() == 1
-                        && cascadeCourseworks.getRepository().findById(doomedId) == null,
+                && cascadeCourseworks.getRepository().findById(doomedId) == null,
                 titles(cascadeRepository.getAll()));
 
         AppContext orphans = new AppContext(new PersistenceService(tempDir().resolve("orphans.csv")));
@@ -491,7 +492,7 @@ public final class TestRunner {
     }
 
     private static void expectCorruptTaskLine(String name, String body,
-                                              String expectedLine, String expectedText) {
+            String expectedLine, String expectedText) {
         try {
             Path file = tempDir().resolve("task-bad.csv");
             Files.write(file, ("# Academic Planner data v1\n" + body).getBytes(StandardCharsets.UTF_8));
@@ -605,7 +606,6 @@ public final class TestRunner {
     }
 
     // -------------------------------------------------------------- M2 & Role tests
-
     private static void mergeSortTests() {
         check("merge sort handles empty list",
                 SearchSortService.sortCoursework(new ArrayList<>(),
@@ -857,7 +857,6 @@ public final class TestRunner {
     }
 
     // -------------------------------------------------------------- utilities
-
     private static Coursework sample(String title) {
         return new Coursework(title.toLowerCase().replace(' ', '-'), title, "", "CS5003NI",
                 LocalDate.now().plusDays(5), 3, com.academicplanner.model.Priority.MEDIUM,
@@ -873,6 +872,7 @@ public final class TestRunner {
     }
 
     private interface Action {
+
         void execute() throws Exception;
     }
 
@@ -936,7 +936,9 @@ public final class TestRunner {
         failures.append("  - ").append(name).append("\n");
     }
 
-    /** Suppresses the unused-directory warning helper used during development. */
+    /**
+     * Suppresses the unused-directory warning helper used during development.
+     */
     @SuppressWarnings("unused")
     private static int countFiles(Path dir) throws IOException {
         int count = 0;
