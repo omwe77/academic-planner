@@ -49,7 +49,7 @@ public class StudyTaskController {
      * @throws ValidationException when the coursework reference is missing or
      * the title is empty
      */
-    public void add(String courseworkId, String title) throws ValidationException {
+    public boolean add(String courseworkId, String title) throws ValidationException {
         session.requireAuthenticated();
         if (courseworkId == null || courseworkId.trim().isEmpty()) {
             throw new ValidationException("Please choose a coursework for this task.");
@@ -60,7 +60,7 @@ public class StudyTaskController {
         validation.validateTask(title);
         StudyTask created = new StudyTask(nextUniqueId(), courseworkId, currentOwnerId(), title.trim(), false);
         tasks.add(created);
-        persistWithRollback(() -> tasks.delete(created.getId()),
+        return persistWithRollback(() -> tasks.delete(created.getId()),
                 new UndoAction("Add task \"" + created.getTitle() + "\"",
                         () -> {
                             int pos = tasks.indexOf(created.getId());
@@ -80,7 +80,7 @@ public class StudyTaskController {
      * @throws ValidationException when the title is blank or exceeds 100
      * characters
      */
-    public void update(String taskId, String newTitle) throws ValidationException {
+    public boolean update(String taskId, String newTitle) throws ValidationException {
         session.requireAuthenticated();
         StudyTask task = tasks.findById(taskId);
         if (task == null || !canModify(task)) {
@@ -90,37 +90,37 @@ public class StudyTaskController {
         String before = task.getTitle();
         String after = newTitle.trim();
         task.setTitle(after);
-        persistWithRollback(() -> task.setTitle(before),
+        return persistWithRollback(() -> task.setTitle(before),
                 new UndoAction("Edit task \"" + before + "\"",
                         () -> applyTaskTitleWithRollback(taskId, before, after, "Task edit reverted"),
                         () -> applyTaskTitleWithRollback(taskId, after, before, "Task edit reapplied")),
                 "Updated study task");
     }
 
-    public void toggle(String taskId) {
+    public boolean toggle(String taskId) {
         session.requireAuthenticated();
         StudyTask task = tasks.findById(taskId);
         if (task == null || !canModify(task)) {
-            return;
+            return false;
         }
         boolean before = task.isDone();
         task.setDone(!before);
-        persistWithRollback(() -> task.setDone(before),
+        return persistWithRollback(() -> task.setDone(before),
                 new UndoAction("Toggle task \"" + task.getTitle() + "\"",
                         () -> applyTaskDoneWithRollback(taskId, before, !before, "Task reverted"),
                         () -> applyTaskDoneWithRollback(taskId, !before, before, "Task reapplied")),
                 task.isDone() ? "Task completed" : "Task reopened");
     }
 
-    public void delete(String taskId) {
+    public boolean delete(String taskId) {
         session.requireAuthenticated();
         StudyTask removed = tasks.findById(taskId);
         if (removed == null || !canModify(removed)) {
-            return;
+            return false;
         }
         int position = tasks.indexOf(taskId);
         tasks.delete(taskId);
-        persistWithRollback(() -> tasks.add(position, removed),
+        return persistWithRollback(() -> tasks.add(position, removed),
                 new UndoAction("Delete task \"" + removed.getTitle() + "\"",
                         () -> {
                             tasks.add(position, removed);

@@ -197,14 +197,19 @@ public class TimetablePanel extends JPanel implements Refreshable {
         try {
             String moduleCode = (String) moduleBox.getSelectedItem();
             DayOfWeek day = (DayOfWeek) dayBox.getSelectedItem();
+            boolean ok;
             if (editingId == null) {
-                context.getTeachingScheduleController().add(moduleCode, classField.getText(), day,
-                        startField.getText(), endField.getText(), roomField.getText(), teacherField.getText());
+                ok = context.getTeachingScheduleController().add(moduleCode, classField.getText(), day,
+                        startField.getText(), endField.getText(), roomField.getText(), teacherField.getText()) != null;
             } else {
-                context.getTeachingScheduleController().update(editingId, moduleCode, classField.getText(), day,
+                ok = context.getTeachingScheduleController().update(editingId, moduleCode, classField.getText(), day,
                         startField.getText(), endField.getText(), roomField.getText(), teacherField.getText());
             }
-            clearForm();
+            if (ok) {
+                clearForm();
+            } else {
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
         } catch (ValidationException | SecurityException ex) {
             messageLabel.setText(ex.getMessage());
         }
@@ -220,8 +225,11 @@ public class TimetablePanel extends JPanel implements Refreshable {
                 "Delete timetable session for " + s.getModuleCode() + " (" + s.getDayOfWeek() + ")?",
                 "Delete session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice == JOptionPane.YES_OPTION) {
-            context.getTeachingScheduleController().delete(s.getId());
-            clearForm();
+            if (context.getTeachingScheduleController().delete(s.getId())) {
+                clearForm();
+            } else {
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
         }
     }
 

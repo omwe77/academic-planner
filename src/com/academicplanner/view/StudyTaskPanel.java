@@ -138,10 +138,14 @@ public class StudyTaskPanel extends JPanel implements Refreshable {
             messageLabel.setText(" ");
         }
         try {
-            context.getStudyTaskController().add(coursework.getId(), newTaskField.getText());
-            newTaskField.setText("");
-            messageLabel.setForeground(Theme.SUCCESS);
-            messageLabel.setText("Task added.");
+            if (context.getStudyTaskController().add(coursework.getId(), newTaskField.getText())) {
+                newTaskField.setText("");
+                messageLabel.setForeground(Theme.SUCCESS);
+                messageLabel.setText("Task added.");
+            } else {
+                messageLabel.setForeground(Theme.ERROR);
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
             reloadTasks();
         } catch (ValidationException ex) {
             messageLabel.setForeground(Theme.ERROR);
@@ -163,9 +167,13 @@ public class StudyTaskPanel extends JPanel implements Refreshable {
             return;
         }
         try {
-            context.getStudyTaskController().update(selected.getId(), input.toString());
-            messageLabel.setForeground(Theme.SUCCESS);
-            messageLabel.setText("Task updated.");
+            if (context.getStudyTaskController().update(selected.getId(), input.toString())) {
+                messageLabel.setForeground(Theme.SUCCESS);
+                messageLabel.setText("Task updated.");
+            } else {
+                messageLabel.setForeground(Theme.ERROR);
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
             reloadTasks();
         } catch (ValidationException ex) {
             messageLabel.setForeground(Theme.ERROR);

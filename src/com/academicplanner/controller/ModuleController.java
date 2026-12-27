@@ -58,13 +58,13 @@ public class ModuleController {
     }
 
     /** @throws ValidationException when the code is blank, malformed or duplicated */
-    public void add(String code, String name, String creditsText) throws ValidationException {
+    public boolean add(String code, String name, String creditsText) throws ValidationException {
         session.requireAdmin();
         validation.validateModule(code, name, creditsText, modules, null);
 
         Module created = new Module(code.trim().toUpperCase(), name.trim(), Integer.parseInt(creditsText.trim()));
         modules.add(created);
-        persistWithRollback(() -> modules.delete(created.getCode()),
+        return persistWithRollback(() -> modules.delete(created.getCode()),
                 new UndoAction("Add module " + created.getCode(),
                         () -> {
                             int pos = modules.indexOf(created.getCode());
@@ -81,7 +81,7 @@ public class ModuleController {
     }
 
     /** @throws ValidationException when the edit is invalid or the code is already used */
-    public void update(String originalCode, String code, String name, String creditsText)
+    public boolean update(String originalCode, String code, String name, String creditsText)
             throws ValidationException {
         session.requireAdmin();
         Module existing = modules.findByCode(originalCode);
@@ -100,7 +100,7 @@ public class ModuleController {
         }
 
         Module after = copyModule(existing);
-        persistWithRollback(() -> applyModuleState(after, before),
+        return persistWithRollback(() -> applyModuleState(after, before),
                 new UndoAction("Edit module " + before.getCode(),
                         () -> applyModuleEditWithRollback(after, before, "Undid edit of module " + before.getCode()),
                         () -> applyModuleEditWithRollback(before, after, "Redid edit of module " + after.getCode())),
@@ -129,29 +129,29 @@ public class ModuleController {
      * Deletes a module only when no coursework references it, otherwise the
      * coursework would point at a category that no longer exists.
      */
-    public void delete(String code) {
+    public boolean delete(String code) {
         session.requireAdmin();
         for (Coursework coursework : courseworks.getAll()) {
             if (coursework.getModuleCode().equalsIgnoreCase(code)) {
                 notifyError("Cannot delete module " + code
                         + " while " + countFor(code) + " coursework record(s) still use it.");
-                return;
+                return false;
             }
         }
         if (schedules.referencesModule(code)) {
             notifyError("Cannot delete module " + code + " while teaching timetable entries reference it.");
-            return;
+            return false;
         }
         if (exams.referencesModule(code)) {
             notifyError("Cannot delete module " + code + " while examination schedules reference it.");
-            return;
+            return false;
         }
         int position = modules.indexOf(code);
         Module removed = modules.delete(code);
         if (removed == null) {
-            return;
+            return false;
         }
-        persistWithRollback(() -> modules.add(position, removed),
+        return persistWithRollback(() -> modules.add(position, removed),
                 new UndoAction("Delete module " + removed.getCode(),
                         () -> {
                             modules.add(position, removed);

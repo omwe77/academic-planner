@@ -62,14 +62,14 @@ public class ExamScheduleController {
         return created;
     }
 
-    public void update(String id,
-                       String moduleCode,
-                       String className,
-                       String dateText,
-                       String startText,
-                       String endText,
-                       String venue,
-                       String instructions) throws ValidationException {
+    public boolean update(String id,
+                          String moduleCode,
+                          String className,
+                          String dateText,
+                          String startText,
+                          String endText,
+                          String venue,
+                          String instructions) throws ValidationException {
         session.requireAdmin();
         ExamSchedule existing = exams.findById(id);
         if (existing == null) {
@@ -84,18 +84,19 @@ public class ExamScheduleController {
         existing.setEndTime(v.end);
         existing.setVenue(v.venue);
         existing.setInstructions(v.instructions);
-        ControllerSupport.persistAndNotify(saveAll, () -> exams.update(before),
+        return ControllerSupport.persistAndNotify(saveAll, () -> exams.update(before),
                 listener, "Updated exam for " + v.moduleCode);
     }
 
-    public void delete(String id) {
+    public boolean delete(String id) {
         session.requireAdmin();
         int position = exams.indexOf(id);
         ExamSchedule removed = exams.delete(id);
-        if (removed != null) {
-            ControllerSupport.persistAndNotify(saveAll, () -> exams.add(position, removed),
-                    listener, "Deleted exam for " + removed.getModuleCode());
+        if (removed == null) {
+            return false;
         }
+        return ControllerSupport.persistAndNotify(saveAll, () -> exams.add(position, removed),
+                listener, "Deleted exam for " + removed.getModuleCode());
     }
 
     private ValidatedExam validate(String excludeId,

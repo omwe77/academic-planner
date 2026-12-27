@@ -82,6 +82,7 @@ public final class TestRunner {
         run("progress undo and save errors", TestRunner::progressUndoAndSaveErrorTests);
         run("queue sync, undo safety, and csv cleanup", TestRunner::queueUndoAndCsvCleanupTests);
         run("undo ui sync and admin registration", TestRunner::undoUiSyncAndAdminRegTests);
+        run("save failure controller and UI contract", TestRunner::saveFailureUiContractTests);
 
         System.out.println("------------------------------------------------------------");
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -1448,6 +1449,188 @@ public final class TestRunner {
             check("AuthPanel closes Admin Register after setup while keeping Student Register",
                     uiChecks[0] && uiChecks[1],
                     "before=" + uiChecks[0] + ",after=" + uiChecks[1]);
+        }
+    }
+
+    private static void saveFailureUiContractTests() throws Exception {
+        final boolean[] failSave = {false};
+        ModuleRepository modRepo = new ModuleRepository();
+        CourseworkRepository cwRepo = new CourseworkRepository();
+        StudyTaskRepository taskRepo = new StudyTaskRepository();
+        com.academicplanner.repository.TeachingScheduleRepository ttRepo
+                = new com.academicplanner.repository.TeachingScheduleRepository();
+        com.academicplanner.repository.ExamScheduleRepository exRepo
+                = new com.academicplanner.repository.ExamScheduleRepository();
+        com.academicplanner.repository.CourseworkProgressRepository progRepo
+                = new com.academicplanner.repository.CourseworkProgressRepository();
+        com.academicplanner.repository.UndoManager undoMgr = new com.academicplanner.repository.UndoManager();
+        ValidationService val = new ValidationService();
+        com.academicplanner.controller.SessionContext sess = new com.academicplanner.controller.SessionContext();
+        sess.setCurrentUser(new User("adm", "adm", "Admin", "h", "s", Role.ADMIN, true));
+        PersistenceService ps = new PersistenceService(tempDir().resolve("contract.csv"));
+
+        Runnable saveHook = () -> {
+            if (failSave[0]) {
+                throw new IllegalStateException(new IOException("Simulated disk write failure"));
+            }
+        };
+
+        ModuleController modCtrl = new ModuleController(
+                modRepo, cwRepo, taskRepo, ttRepo, exRepo, undoMgr, val, ps, sess, saveHook);
+        CourseworkController cwCtrl = new CourseworkController(
+                cwRepo, modRepo, taskRepo, progRepo, undoMgr, val, ps, sess, saveHook);
+        StudyTaskController taskCtrl = new StudyTaskController(
+                taskRepo, cwRepo, undoMgr, val, sess, saveHook);
+        com.academicplanner.controller.TeachingScheduleController ttCtrl =
+                new com.academicplanner.controller.TeachingScheduleController(ttRepo, modRepo, sess, saveHook);
+        com.academicplanner.controller.ExamScheduleController exCtrl =
+                new com.academicplanner.controller.ExamScheduleController(exRepo, modRepo, sess, saveHook);
+
+        // Seed normal saved baseline records
+        check("normal module add returns true", modCtrl.add("CS5001", "Baseline Mod", "20"), true);
+        Coursework baseCw = cwCtrl.add("Base CW", "Desc", "CS5001",
+                LocalDate.now().plusDays(10).toString(), "6", Priority.MEDIUM, Status.NOT_STARTED);
+        check("normal coursework add returns entity", baseCw != null, baseCw != null);
+        check("normal study task add returns true", taskCtrl.add(baseCw.getId(), "Base Task"), true);
+        String baseTaskId = taskCtrl.listFor(baseCw.getId()).get(0).getId();
+        com.academicplanner.model.TeachingSchedule baseTt = ttCtrl.add(
+                "CS5001", "L2C1", java.time.DayOfWeek.MONDAY, "09:00", "11:00", "LT1", "Dr. A");
+        check("normal timetable add returns entity", baseTt != null, baseTt != null);
+        com.academicplanner.model.ExamSchedule baseEx = exCtrl.add(
+                "CS5001", "L2C1", LocalDate.now().plusDays(30).toString(), "10:00", "12:00", "Hall A", "Closed");
+        check("normal exam add returns entity", baseEx != null, baseEx != null);
+
+        undoMgr.clear();
+        // Now simulate disk failure for all add/update mutations
+        failSave[0] = true;
+
+        boolean modAddOk = modCtrl.add("CS5999", "Should Fail", "15");
+        boolean modUpdOk = modCtrl.update("CS5001", "CS5001", "Mutated Name", "10");
+        check("module add/update failure returns false, rolls back, and keeps undo empty",
+                !modAddOk && !modUpdOk && modRepo.size() == 1
+                && "Baseline Mod".equals(modRepo.findByCode("CS5001").getName())
+                && !undoMgr.canUndo(),
+                "modAddOk=" + modAddOk + ",modUpdOk=" + modUpdOk + ",size=" + modRepo.size());
+
+        Coursework cwAddRes = cwCtrl.add("Fail CW", "Desc", "CS5001",
+                LocalDate.now().plusDays(15).toString(), "4", Priority.LOW, Status.NOT_STARTED);
+        boolean cwUpdOk = cwCtrl.update(baseCw.getId(), "Mutated CW", "Desc2", "CS5001",
+                LocalDate.now().plusDays(15).toString(), "9", Priority.HIGH, Status.SUBMITTED);
+        check("coursework add/update failure rolls back and keeps undo empty",
+                cwAddRes == null && !cwUpdOk && cwRepo.size() == 1
+                && "Base CW".equals(cwRepo.findById(baseCw.getId()).getTitle())
+                && !undoMgr.canUndo(),
+                "cwAdd=" + (cwAddRes != null) + ",cwUpdOk=" + cwUpdOk);
+
+        boolean taskAddOk = taskCtrl.add(baseCw.getId(), "Fail Task");
+        boolean taskUpdOk = taskCtrl.update(baseTaskId, "Mutated Task");
+        check("study task add/update failure returns false, rolls back, and keeps undo empty",
+                !taskAddOk && !taskUpdOk && taskCtrl.listFor(baseCw.getId()).size() == 1
+                && "Base Task".equals(taskRepo.findById(baseTaskId).getTitle())
+                && !undoMgr.canUndo(),
+                "taskAddOk=" + taskAddOk + ",taskUpdOk=" + taskUpdOk);
+
+        com.academicplanner.model.TeachingSchedule ttAddRes = ttCtrl.add(
+                "CS5001", "L2C2", java.time.DayOfWeek.TUESDAY, "11:00", "13:00", "LT2", "Dr. B");
+        boolean ttUpdOk = ttCtrl.update(baseTt.getId(), "CS5001", "L2C1",
+                java.time.DayOfWeek.MONDAY, "09:00", "11:00", "MutatedRoom", "Dr. A");
+        check("timetable add/update failure returns null/false and rolls back",
+                ttAddRes == null && !ttUpdOk && ttRepo.getAll().size() == 1
+                && "LT1".equals(ttRepo.findById(baseTt.getId()).getRoom()),
+                "ttAdd=" + (ttAddRes != null) + ",ttUpdOk=" + ttUpdOk);
+
+        com.academicplanner.model.ExamSchedule exAddRes = exCtrl.add(
+                "CS5001", "L2C2", LocalDate.now().plusDays(35).toString(), "13:00", "15:00", "Hall B", "Open");
+        boolean exUpdOk = exCtrl.update(baseEx.getId(), "CS5001", "L2C1",
+                LocalDate.now().plusDays(30).toString(), "10:00", "12:00", "MutatedHall", "Closed");
+        check("exam add/update failure returns null/false and rolls back",
+                exAddRes == null && !exUpdOk && exRepo.getAll().size() == 1
+                && "Hall A".equals(exRepo.findById(baseEx.getId()).getVenue()),
+                "exAdd=" + (exAddRes != null) + ",exUpdOk=" + exUpdOk);
+
+        // Verify Swing forms preserve input and do not claim success on persistence failure
+        if (!java.awt.GraphicsEnvironment.isHeadless()) {
+            final boolean[] uiPreserved = {false, false, false};
+            AppContext uiCtx = new AppContext(new PersistenceService(tempDir().resolve("ui-fail.csv")) {
+                @Override
+                public void save(ModuleRepository m, CourseworkRepository c, StudyTaskRepository s,
+                                 com.academicplanner.repository.UserRepository u,
+                                 com.academicplanner.repository.TeachingScheduleRepository t,
+                                 com.academicplanner.repository.ExamScheduleRepository e,
+                                 com.academicplanner.repository.CourseworkProgressRepository p) throws IOException {
+                    if (failSave[0]) {
+                        throw new IOException("Simulated UI disk failure");
+                    }
+                    super.save(m, c, s, u, t, e, p);
+                }
+            });
+            failSave[0] = false;
+            uiCtx.getSessionContext().setCurrentUser(
+                    new User("adm2", "adm2", "Admin 2", "h", "s", Role.ADMIN, true));
+            uiCtx.getModuleController().add("CS5002", "UI Mod", "15");
+            uiCtx.getCourseworkController().add("UI CW", "Desc", "CS5002",
+                    LocalDate.now().plusDays(7).toString(), "5", Priority.MEDIUM, Status.NOT_STARTED);
+
+            failSave[0] = true;
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                try {
+                    com.academicplanner.view.ModulePanel mp = new com.academicplanner.view.ModulePanel(uiCtx);
+                    java.lang.reflect.Field cf = com.academicplanner.view.ModulePanel.class.getDeclaredField("codeField");
+                    java.lang.reflect.Field ml = com.academicplanner.view.ModulePanel.class.getDeclaredField("messageLabel");
+                    cf.setAccessible(true);
+                    ml.setAccessible(true);
+                    ((javax.swing.JTextField) cf.get(mp)).setText("CS5998");
+                    java.lang.reflect.Field nf = com.academicplanner.view.ModulePanel.class.getDeclaredField("nameField");
+                    java.lang.reflect.Field cr = com.academicplanner.view.ModulePanel.class.getDeclaredField("creditsField");
+                    nf.setAccessible(true);
+                    cr.setAccessible(true);
+                    ((javax.swing.JTextField) nf.get(mp)).setText("Preserved Name");
+                    ((javax.swing.JTextField) cr.get(mp)).setText("15");
+                    java.lang.reflect.Method sm = com.academicplanner.view.ModulePanel.class.getDeclaredMethod("saveModule", boolean.class);
+                    sm.setAccessible(true);
+                    sm.invoke(mp, false);
+                    String msg = ((javax.swing.JLabel) ml.get(mp)).getText();
+                    uiPreserved[0] = "CS5998".equals(((javax.swing.JTextField) cf.get(mp)).getText())
+                            && msg != null && !msg.contains("added") && msg.toLowerCase().contains("fail");
+
+                    com.academicplanner.view.CourseworkFormDialog dlg =
+                            new com.academicplanner.view.CourseworkFormDialog(null, uiCtx, null);
+                    java.lang.reflect.Field tf = com.academicplanner.view.CourseworkFormDialog.class.getDeclaredField("titleField");
+                    java.lang.reflect.Field df = com.academicplanner.view.CourseworkFormDialog.class.getDeclaredField("dueDateField");
+                    java.lang.reflect.Field hf = com.academicplanner.view.CourseworkFormDialog.class.getDeclaredField("hoursField");
+                    tf.setAccessible(true);
+                    df.setAccessible(true);
+                    hf.setAccessible(true);
+                    ((javax.swing.JTextField) tf.get(dlg)).setText("Keep Typed Title");
+                    ((javax.swing.JTextField) df.get(dlg)).setText(LocalDate.now().plusDays(8).toString());
+                    ((javax.swing.JTextField) hf.get(dlg)).setText("4");
+                    java.lang.reflect.Method as = com.academicplanner.view.CourseworkFormDialog.class.getDeclaredMethod("attemptSave");
+                    as.setAccessible(true);
+                    as.invoke(dlg);
+                    uiPreserved[1] = !dlg.isSaved()
+                            && "Keep Typed Title".equals(((javax.swing.JTextField) tf.get(dlg)).getText());
+                    dlg.dispose();
+
+                    com.academicplanner.view.StudyTaskPanel stp = new com.academicplanner.view.StudyTaskPanel(uiCtx);
+                    stp.refresh();
+                    java.lang.reflect.Field ntf = com.academicplanner.view.StudyTaskPanel.class.getDeclaredField("newTaskField");
+                    java.lang.reflect.Field sml = com.academicplanner.view.StudyTaskPanel.class.getDeclaredField("messageLabel");
+                    ntf.setAccessible(true);
+                    sml.setAccessible(true);
+                    ((javax.swing.JTextField) ntf.get(stp)).setText("Keep Task Text");
+                    java.lang.reflect.Method at = com.academicplanner.view.StudyTaskPanel.class.getDeclaredMethod("addTask");
+                    at.setAccessible(true);
+                    at.invoke(stp);
+                    String smsg = ((javax.swing.JLabel) sml.get(stp)).getText();
+                    uiPreserved[2] = "Keep Task Text".equals(((javax.swing.JTextField) ntf.get(stp)).getText())
+                            && smsg != null && !smsg.contains("added") && smsg.toLowerCase().contains("fail");
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            check("Swing forms preserve entered input and avoid false success on save failure",
+                    uiPreserved[0] && uiPreserved[1] && uiPreserved[2],
+                    uiPreserved[0] + "," + uiPreserved[1] + "," + uiPreserved[2]);
         }
     }
 

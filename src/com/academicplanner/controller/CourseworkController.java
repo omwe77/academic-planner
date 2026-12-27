@@ -139,7 +139,7 @@ public class CourseworkController {
      *
      * @throws ValidationException when a field is invalid
      */
-    public void update(String id,
+    public boolean update(String id,
             String title,
             String description,
             String moduleCode,
@@ -167,7 +167,7 @@ public class CourseworkController {
         existing.setStatus(status);
 
         Coursework after = existing.copy();
-        persistWithRollback(() -> courseworks.update(before.copy()),
+        return persistWithRollback(() -> courseworks.update(before.copy()),
                 new UndoAction("Edit \"" + before.getTitle() + "\"",
                         () -> applySnapshotWithRollback(before, after, "Undid edit of \"" + before.getTitle() + "\""),
                         () -> applySnapshotWithRollback(after, before, "Redid edit of \"" + after.getTitle() + "\"")),

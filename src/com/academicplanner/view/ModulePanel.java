@@ -159,21 +159,27 @@ public class ModulePanel extends JPanel implements Refreshable {
 
     private void saveModule(boolean update) {
         try {
+            boolean ok;
             if (update) {
                 if (editingCode == null) {
                     messageLabel.setForeground(Theme.ERROR);
                     messageLabel.setText("Select a module in the table first.");
                     return;
                 }
-                context.getModuleController().update(editingCode,
+                ok = context.getModuleController().update(editingCode,
                         codeField.getText(), nameField.getText(), creditsField.getText());
             } else {
-                context.getModuleController().add(
+                ok = context.getModuleController().add(
                         codeField.getText(), nameField.getText(), creditsField.getText());
             }
-            messageLabel.setForeground(Theme.SUCCESS);
-            messageLabel.setText(update ? "Module updated." : "Module added.");
-            clearForm();
+            if (ok) {
+                messageLabel.setForeground(Theme.SUCCESS);
+                messageLabel.setText(update ? "Module updated." : "Module added.");
+                clearForm();
+            } else {
+                messageLabel.setForeground(Theme.ERROR);
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
         } catch (ValidationException ex) {
             messageLabel.setForeground(Theme.ERROR);
             messageLabel.setText(ex.getMessage());

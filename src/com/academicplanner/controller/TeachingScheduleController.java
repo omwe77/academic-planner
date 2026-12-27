@@ -61,14 +61,14 @@ public class TeachingScheduleController {
         return created;
     }
 
-    public void update(String id,
-                       String moduleCode,
-                       String className,
-                       DayOfWeek day,
-                       String startText,
-                       String endText,
-                       String room,
-                       String teacherName) throws ValidationException {
+    public boolean update(String id,
+                          String moduleCode,
+                          String className,
+                          DayOfWeek day,
+                          String startText,
+                          String endText,
+                          String room,
+                          String teacherName) throws ValidationException {
         session.requireAdmin();
         TeachingSchedule existing = schedules.findById(id);
         if (existing == null) {
@@ -83,18 +83,19 @@ public class TeachingScheduleController {
         existing.setEndTime(v.end);
         existing.setRoom(v.room);
         existing.setTeacherName(v.teacherName);
-        ControllerSupport.persistAndNotify(saveAll, () -> schedules.update(before),
+        return ControllerSupport.persistAndNotify(saveAll, () -> schedules.update(before),
                 listener, "Updated timetable session for " + v.moduleCode);
     }
 
-    public void delete(String id) {
+    public boolean delete(String id) {
         session.requireAdmin();
         int position = schedules.indexOf(id);
         TeachingSchedule removed = schedules.delete(id);
-        if (removed != null) {
-            ControllerSupport.persistAndNotify(saveAll, () -> schedules.add(position, removed),
-                    listener, "Deleted timetable session for " + removed.getModuleCode());
+        if (removed == null) {
+            return false;
         }
+        return ControllerSupport.persistAndNotify(saveAll, () -> schedules.add(position, removed),
+                listener, "Deleted timetable session for " + removed.getModuleCode());
     }
 
     private ValidatedSchedule validate(String excludeId,

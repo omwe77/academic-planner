@@ -183,17 +183,18 @@ public class CourseworkFormDialog extends JDialog {
             return;
         }
         try {
+            boolean ok;
             if (existing == null) {
-                context.getCourseworkController().add(
+                ok = context.getCourseworkController().add(
                         titleField.getText(),
                         descriptionArea.getText(),
                         module.getCode(),
                         dueDateField.getText(),
                         hoursField.getText(),
                         (Priority) priorityBox.getSelectedItem(),
-                        (Status) statusBox.getSelectedItem());
+                        (Status) statusBox.getSelectedItem()) != null;
             } else {
-                context.getCourseworkController().update(
+                ok = context.getCourseworkController().update(
                         existing.getId(),
                         titleField.getText(),
                         descriptionArea.getText(),
@@ -203,8 +204,12 @@ public class CourseworkFormDialog extends JDialog {
                         (Priority) priorityBox.getSelectedItem(),
                         (Status) statusBox.getSelectedItem());
             }
-            saved = true;
-            dispose();
+            if (ok) {
+                saved = true;
+                dispose();
+            } else {
+                errorLabel.setText("Save failed; changes were reverted.");
+            }
         } catch (ValidationException ex) {
             // Shown inline so the entered values stay visible.
             errorLabel.setText(ex.getMessage());

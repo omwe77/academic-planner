@@ -198,16 +198,21 @@ public class ExamPanel extends JPanel implements Refreshable {
     private void save() {
         try {
             String moduleCode = (String) moduleBox.getSelectedItem();
+            boolean ok;
             if (editingId == null) {
-                context.getExamScheduleController().add(moduleCode, classField.getText(),
+                ok = context.getExamScheduleController().add(moduleCode, classField.getText(),
                         dateField.getText(), startField.getText(), endField.getText(),
-                        venueField.getText(), instructionsField.getText());
+                        venueField.getText(), instructionsField.getText()) != null;
             } else {
-                context.getExamScheduleController().update(editingId, moduleCode, classField.getText(),
+                ok = context.getExamScheduleController().update(editingId, moduleCode, classField.getText(),
                         dateField.getText(), startField.getText(), endField.getText(),
                         venueField.getText(), instructionsField.getText());
             }
-            clearForm();
+            if (ok) {
+                clearForm();
+            } else {
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
         } catch (ValidationException | SecurityException ex) {
             messageLabel.setText(ex.getMessage());
         }
@@ -223,8 +228,11 @@ public class ExamPanel extends JPanel implements Refreshable {
                 "Delete examination for " + e.getModuleCode() + " on " + DateUtils.format(e.getExamDate()) + "?",
                 "Delete exam", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice == JOptionPane.YES_OPTION) {
-            context.getExamScheduleController().delete(e.getId());
-            clearForm();
+            if (context.getExamScheduleController().delete(e.getId())) {
+                clearForm();
+            } else {
+                messageLabel.setText("Save failed; changes were reverted.");
+            }
         }
     }
 
