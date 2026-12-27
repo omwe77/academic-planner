@@ -83,6 +83,7 @@ public final class TestRunner {
         run("queue sync, undo safety, and csv cleanup", TestRunner::queueUndoAndCsvCleanupTests);
         run("undo ui sync and admin registration", TestRunner::undoUiSyncAndAdminRegTests);
         run("save failure controller and UI contract", TestRunner::saveFailureUiContractTests);
+        run("strict calendar date validation", TestRunner::strictDateValidationTests);
 
         System.out.println("------------------------------------------------------------");
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -1632,6 +1633,68 @@ public final class TestRunner {
                     uiPreserved[0] && uiPreserved[1] && uiPreserved[2],
                     uiPreserved[0] + "," + uiPreserved[1] + "," + uiPreserved[2]);
         }
+    }
+
+    private static void strictDateValidationTests() throws Exception {
+        boolean feb30Rejected = false;
+        try {
+            com.academicplanner.util.DateUtils.parse("2027-02-30");
+        } catch (java.time.format.DateTimeParseException ex) {
+            feb30Rejected = true;
+        }
+        check("DateUtils rejects impossible 2027-02-30 without adjusting", feb30Rejected, feb30Rejected);
+
+        boolean nonLeapFeb29Rejected = false;
+        try {
+            com.academicplanner.util.DateUtils.parse("2025-02-29");
+        } catch (java.time.format.DateTimeParseException ex) {
+            nonLeapFeb29Rejected = true;
+        }
+        check("DateUtils rejects non-leap 2025-02-29", nonLeapFeb29Rejected, nonLeapFeb29Rejected);
+
+        LocalDate leap = com.academicplanner.util.DateUtils.parse("2024-02-29");
+        LocalDate ordinary = com.academicplanner.util.DateUtils.parse(LocalDate.now().plusDays(14).toString());
+        check("DateUtils parses valid leap date 2024-02-29 and ordinary date",
+                leap.equals(LocalDate.of(2024, 2, 29)) && ordinary != null
+                && "2024-02-29".equals(com.academicplanner.util.DateUtils.format(leap)),
+                leap);
+
+        AppContext ctx = new AppContext(new PersistenceService(tempDir().resolve("strict-dates.csv")));
+        signInTestAdmin(ctx);
+        ctx.getModuleController().add("CS5003NI", "DSA", "20");
+
+        expectValidation("coursework validation rejects 2027-02-30",
+                () -> ctx.getCourseworkController().add(
+                        "Impossible CW", "Desc", "CS5003NI", "2027-02-30", "4",
+                        Priority.MEDIUM, Status.NOT_STARTED),
+                "yyyy-mm-dd");
+        expectValidation("coursework validation rejects 2025-02-29",
+                () -> ctx.getCourseworkController().add(
+                        "NonLeap CW", "Desc", "CS5003NI", "2025-02-29", "4",
+                        Priority.MEDIUM, Status.NOT_STARTED),
+                "yyyy-mm-dd");
+        expectValidation("exam validation rejects 2027-02-30",
+                () -> ctx.getExamScheduleController().add(
+                        "CS5003NI", "L2C1", "2027-02-30", "09:00", "11:00", "Hall A", "Closed"),
+                "yyyy-mm-dd");
+        expectValidation("exam validation rejects 2025-02-29",
+                () -> ctx.getExamScheduleController().add(
+                        "CS5003NI", "L2C1", "2025-02-29", "09:00", "11:00", "Hall A", "Closed"),
+                "yyyy-mm-dd");
+
+        Path badDateCsv = tempDir().resolve("bad-date.csv");
+        String badCsv = "# Academic Planner data v2\n"
+                + "MODULE,CS5003NI,DSA,20\n"
+                + "COURSEWORK,cw1,Bad Date,Desc,CS5003NI,2027-02-30,5,HIGH,NOT_STARTED,2026-12-01 10:00:00\n";
+        Files.write(badDateCsv, badCsv.getBytes(StandardCharsets.UTF_8));
+        boolean csvRejectedWithLine = false;
+        try {
+            new AppContext(new PersistenceService(badDateCsv)).loadAll();
+        } catch (IOException ex) {
+            csvRejectedWithLine = ex.getMessage() != null && ex.getMessage().contains("line 3");
+        }
+        check("CSV load rejects impossible stored date 2027-02-30 with line number",
+                csvRejectedWithLine, csvRejectedWithLine);
     }
 
     private static void collectButtonsByText(java.awt.Container root, String text, List<javax.swing.JButton> out) {

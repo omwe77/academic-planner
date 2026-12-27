@@ -3,6 +3,7 @@ package com.academicplanner.util;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 
 /**
  * Date parsing and formatting helpers.
@@ -11,7 +12,8 @@ import java.time.format.DateTimeParseException;
 public final class DateUtils {
 
     /** Format shown to the user everywhere: 2026-12-18. */
-    public static final DateTimeFormatter DISPLAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    public static final DateTimeFormatter DISPLAY_FORMAT =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
 
     /** How far in the past a due date may legitimately sit. */
     public static final int MAX_PAST_YEARS = 1;
