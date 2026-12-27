@@ -711,11 +711,9 @@ public final class TestRunner {
                         "admin2", "Rogue", "secret123".toCharArray(), "secret123".toCharArray()),
                 "already configured");
 
-        User admin2 = ctx.getAuthService().registerAdmin(
-                "teacher2", "Dr. Second", "secret123".toCharArray(), "secret123".toCharArray());
-        check("registerAdmin creates ADMIN role account",
-                admin2.getRole() == Role.ADMIN && ctx.getAuthService().login("teacher2", "secret123".toCharArray(), Role.ADMIN) != null,
-                admin2.getRole());
+        expectValidation("admin login rejects wrong password",
+                () -> ctx.getAuthService().login("admin1", "wrongpass".toCharArray(), Role.ADMIN),
+                "invalid credentials");
 
         expectValidation("mismatched student registration passwords rejected",
                 () -> ctx.getAuthService().registerStudent(
@@ -1406,19 +1404,62 @@ public final class TestRunner {
         context.getStudyTaskController().toggle(taskId);
         check("listener sees canUndo immediately after task toggle", seenUndoAfterTask[0], seenUndoAfterTask[0]);
 
-        AppContext authCtx = new AppContext(new PersistenceService(tempDir().resolve("admin-auth.csv")));
-        User admin = authCtx.getAuthService().registerAdmin(
+        Path adminAuthFile = tempDir().resolve("admin-auth.csv");
+        AppContext authCtx = new AppContext(new PersistenceService(adminAuthFile));
+        User admin = authCtx.getAuthService().setupInitialAdmin(
                 "teacher1", "Dr. Teacher", "Secret12!".toCharArray(), "Secret12!".toCharArray(), authCtx::saveAll);
-        boolean rejectedDup = false;
+        boolean rejectedSecondAdmin = false;
         try {
-            authCtx.getAuthService().registerAdmin(
-                    "teacher1", "Dup", "Secret12!".toCharArray(), "Secret12!".toCharArray(), authCtx::saveAll);
+            authCtx.getAuthService().setupInitialAdmin(
+                    "teacher2", "Second", "Secret12!".toCharArray(), "Secret12!".toCharArray(), authCtx::saveAll);
         } catch (ValidationException ex) {
-            rejectedDup = ex.getMessage().toLowerCase().contains("already");
+            rejectedSecondAdmin = ex.getMessage().toLowerCase().contains("already");
         }
-        check("admin registration succeeds and rejects duplicate id",
-                admin != null && authCtx.getSessionContext().isAdmin() && rejectedDup,
-                "admin=" + (admin != null) + ",rejectedDup=" + rejectedDup);
+        AppContext reloadedAuth = new AppContext(new PersistenceService(adminAuthFile));
+        reloadedAuth.loadAll();
+        User loggedBackIn = reloadedAuth.getAuthService().login(
+                "teacher1", "Secret12!".toCharArray(), Role.ADMIN);
+        check("initial admin setup persists, blocks second admin, and logs in after reload",
+                admin != null && authCtx.getSessionContext().isAdmin()
+                && rejectedSecondAdmin && loggedBackIn.getRole() == Role.ADMIN,
+                "admin=" + (admin != null) + ",rejectedSecond=" + rejectedSecondAdmin
+                + ",reloadedRole=" + loggedBackIn.getRole());
+
+        if (!java.awt.GraphicsEnvironment.isHeadless()) {
+            final boolean[] uiChecks = {false, false};
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                AppContext uiFresh = new AppContext(new PersistenceService(tempDir().resolve("ui-fresh.csv")));
+                com.academicplanner.view.AuthPanel freshPanel = new com.academicplanner.view.AuthPanel(uiFresh, u -> {});
+                List<javax.swing.JButton> regBtns = new ArrayList<>();
+                collectButtonsByText(freshPanel, "Register", regBtns);
+                uiChecks[0] = regBtns.size() == 2 && regBtns.get(0).isVisible() && regBtns.get(0).isEnabled()
+                        && regBtns.get(1).isVisible();
+
+                try {
+                    uiFresh.getAuthService().setupInitialAdmin(
+                            "adm_ui", "Admin UI", "Secret12!".toCharArray(), "Secret12!".toCharArray(), uiFresh::saveAll);
+                } catch (ValidationException ex) {
+                    throw new RuntimeException(ex);
+                }
+                freshPanel.showRoleSelection();
+                uiChecks[1] = !regBtns.get(0).isVisible() && !regBtns.get(0).isEnabled()
+                        && regBtns.get(1).isVisible() && regBtns.get(1).isEnabled();
+            });
+            check("AuthPanel closes Admin Register after setup while keeping Student Register",
+                    uiChecks[0] && uiChecks[1],
+                    "before=" + uiChecks[0] + ",after=" + uiChecks[1]);
+        }
+    }
+
+    private static void collectButtonsByText(java.awt.Container root, String text, List<javax.swing.JButton> out) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.JButton && text.equals(((javax.swing.JButton) c).getText())) {
+                out.add((javax.swing.JButton) c);
+            }
+            if (c instanceof java.awt.Container) {
+                collectButtonsByText((java.awt.Container) c, text, out);
+            }
+        }
     }
 
     private static Coursework findCwByTitle(CourseworkRepository repo, String title) {

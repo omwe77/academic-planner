@@ -61,24 +61,6 @@ public class AuthService {
     }
 
     /**
-     * Registers a new ADMIN account. Role is fixed to {@link Role#ADMIN}.
-     */
-    public User registerAdmin(String username,
-                              String displayName,
-                              char[] password,
-                              char[] confirmPassword) throws ValidationException {
-        return registerAdmin(username, displayName, password, confirmPassword, null);
-    }
-
-    public User registerAdmin(String username,
-                              String displayName,
-                              char[] password,
-                              char[] confirmPassword,
-                              Runnable saveAction) throws ValidationException {
-        return createUser(username, displayName, password, confirmPassword, Role.ADMIN, saveAction);
-    }
-
-    /**
      * Registers a new STUDENT account. Role is fixed to {@link Role#STUDENT}.
      */
     public User registerStudent(String username,

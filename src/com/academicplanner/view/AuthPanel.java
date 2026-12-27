@@ -41,6 +41,7 @@ public class AuthPanel extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel container = new JPanel(cards);
     private final List<Runnable> clearFormActions = new ArrayList<>();
+    private JButton adminRegisterButton;
 
     public AuthPanel(AppContext context, Consumer<User> onAuthenticated) {
         this.context = context;
@@ -64,7 +65,16 @@ public class AuthPanel extends JPanel {
         for (Runnable clear : clearFormActions) {
             clear.run();
         }
+        refreshAdminRegisterButton();
         cards.show(container, CARD_ROLE);
+    }
+
+    private void refreshAdminRegisterButton() {
+        if (adminRegisterButton != null) {
+            boolean allowed = !context.getAuthService().hasAdminAccount();
+            adminRegisterButton.setVisible(allowed);
+            adminRegisterButton.setEnabled(allowed);
+        }
     }
 
     private JPanel buildRoleCard() {
@@ -87,7 +97,10 @@ public class AuthPanel extends JPanel {
 
         choices.add(roleChoicePanel("Teacher / Admin",
                 "Manage modules, timetables, coursework definitions, and exam schedules.",
-                true, () -> cards.show(container, CARD_ADMIN_LOGIN)));
+                true, () -> {
+                    refreshAdminRegisterButton();
+                    cards.show(container, CARD_ADMIN_LOGIN);
+                }));
         choices.add(roleChoicePanel("Student",
                 "View timetable and exams, track coursework status, and manage study tasks.",
                 false, () -> cards.show(container, CARD_STUDENT_LOGIN)));
@@ -143,8 +156,15 @@ public class AuthPanel extends JPanel {
             showRoleSelection();
         });
         JButton register = Theme.secondaryButton("Register");
+        this.adminRegisterButton = register;
+        refreshAdminRegisterButton();
         register.addActionListener(e -> {
             error.setText(" ");
+            if (context.getAuthService().hasAdminAccount()) {
+                refreshAdminRegisterButton();
+                error.setText("An administrator account is already configured.");
+                return;
+            }
             cards.show(container, CARD_ADMIN_SETUP);
         });
         JButton signIn = Theme.primaryButton("Sign in");
@@ -177,8 +197,8 @@ public class AuthPanel extends JPanel {
         JPanel card = sizedCard(460);
         card.setLayout(new BorderLayout(0, 12));
 
-        card.add(header("Teacher / Admin Registration",
-                "Create a Teacher / Admin account to manage modules, coursework, and exams."),
+        card.add(header("Initial Teacher / Admin Setup",
+                "Create the first Teacher / Admin account. Registration closes once an admin exists."),
                 BorderLayout.NORTH);
 
         JTextField userField = new JTextField(20);
@@ -197,20 +217,23 @@ public class AuthPanel extends JPanel {
         JButton back = Theme.secondaryButton("Back to sign in");
         back.addActionListener(e -> {
             error.setText(" ");
+            refreshAdminRegisterButton();
             cards.show(container, CARD_ADMIN_LOGIN);
         });
         JButton create = Theme.primaryButton("Create admin account");
         java.awt.event.ActionListener doSetup = e -> {
             try {
-                User admin = context.getAuthService().registerAdmin(
+                User admin = context.getAuthService().setupInitialAdmin(
                         userField.getText(), nameField.getText(),
                         passField.getPassword(), confirmField.getPassword(),
                         context::saveAll);
                 passField.setText("");
                 confirmField.setText("");
                 error.setText(" ");
+                refreshAdminRegisterButton();
                 onAuthenticated.accept(admin);
             } catch (ValidationException ex) {
+                refreshAdminRegisterButton();
                 error.setText(ex.getMessage());
             }
         };
