@@ -35,7 +35,7 @@ An offline-first desktop academic management application built with **Java**, **
 | `LinkedList` | `StudyTaskRepository.tasks` | Efficient insertion/deletion at arbitrary positions for checklist items and undo restoration |
 | `Stack` | `UndoManager` (`undoStack`, `redoStack`) | LIFO undo and redo across CRUD and status actions |
 | **Merge Sort** | `SearchSortService.mergeSort` | Hand-implemented stable $O(n \log n)$ sort (ascending/descending by Due Date, Estimated Hours, or Title; also used on Timetable & Exams) |
-| **Binary Search** | `SearchSortService.binarySearchByTitle`, `binarySearchByDate` | Hand-implemented $O(\log n)$ exact lookup with explicit sorted-list precondition check and duplicate-key expansion (pre-sorted via Merge Sort when invoked from UI) |
+| **Binary Search** | `SearchSortService.binarySearchByTitle`, `binarySearchByDate` | Hand-implemented $O(\log n)$ exact lookup on an already-sorted list (plus duplicate range expansion); `isSorted()` is a separate helper, and UI sort + search via Merge Sort is $O(n \log n)$ end-to-end |
 | **Linear Search** | `SearchSortService.linearSearchCoursework` | Hand-implemented $O(n)$ case-insensitive partial match across title, description, and formatted due date (`yyyy-MM-dd`) |
 
 *(Domain note: The coursework brief's example scenario mentions sorting by expense amount and due date; since the brief prohibits implementing the Personal Expenses Management System, Academic Planner adapts numeric sorting to `estimatedHours` alongside `dueDate` and `title`.)*
@@ -57,7 +57,7 @@ From the repository root:
 ```bash
 ant clean       # remove build/ and dist/
 ant compile     # compile src/ into build/classes
-ant test        # compile and run the 134-assertion test harness
+ant test        # compile and run the 181-assertion test harness
 ant jar         # package dist/AcademicPlanner.jar
 ant run         # run Academic Planner from compiled classes
 ```

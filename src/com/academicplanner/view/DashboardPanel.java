@@ -9,19 +9,6 @@ import com.academicplanner.model.Status;
 import com.academicplanner.view.charts.BarChartPanel;
 import com.academicplanner.view.charts.DoughnutChartPanel;
 import com.academicplanner.view.charts.StackedBarChartPanel;
-
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
-import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -35,6 +22,18 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.table.AbstractTableModel;
 
 /**
  * Interactive role-aware Dashboard with clickable KPI cards, Graphics2D 2D charts,
@@ -72,6 +71,11 @@ public class DashboardPanel extends JPanel implements Refreshable {
     private final BarChartPanel barChart = new BarChartPanel();
 
     private final JPanel recentList = new JPanel();
+    private final JButton prevRecentButton = Theme.secondaryButton("< Prev");
+    private final JButton nextRecentButton = Theme.secondaryButton("Next >");
+    private final JLabel recentPositionLabel = Theme.caption("0 / 0");
+    private List<Coursework> recentItems = new ArrayList<>();
+    private int recentIndex;
     private final UpcomingModel upcomingModel = new UpcomingModel();
     private final JTable upcomingTable = new JTable(upcomingModel);
     private final JLabel upcomingFilterLabel = Theme.caption("Showing next 14 days");
@@ -90,7 +94,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
         setLayout(new BorderLayout());
         setBackground(Theme.BACKGROUND);
-        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
+        setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
 
         JPanel body = new JPanel();
         body.setOpaque(false);
@@ -104,12 +108,12 @@ public class DashboardPanel extends JPanel implements Refreshable {
         live.setHorizontalAlignment(SwingConstants.RIGHT);
         header.add(live, BorderLayout.EAST);
         body.add(header);
-        body.add(Box.createVerticalStrut(4));
+        body.add(Box.createVerticalStrut(2));
         subtitleLabel.setAlignmentX(LEFT_ALIGNMENT);
         body.add(subtitleLabel);
-        body.add(Box.createVerticalStrut(14));
+        body.add(Box.createVerticalStrut(8));
 
-        JPanel metrics = new JPanel(new GridLayout(2, 4, 12, 12));
+        JPanel metrics = new JPanel(new GridLayout(2, 4, 10, 6));
         metrics.setOpaque(false);
         metrics.setAlignmentX(LEFT_ALIGNMENT);
         metrics.add(clickableMetric(new JLabel("Total coursework"), totalValue, Theme.TEXT,
@@ -134,10 +138,10 @@ public class DashboardPanel extends JPanel implements Refreshable {
             }
         }));
         body.add(metrics);
-        body.add(Box.createVerticalStrut(16));
+        body.add(Box.createVerticalStrut(8));
 
         body.add(buildChartsRow());
-        body.add(Box.createVerticalStrut(16));
+        body.add(Box.createVerticalStrut(8));
         body.add(buildLowerRow());
 
         JPanel wrapper = new JPanel(new BorderLayout());
@@ -153,7 +157,10 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
         // Left chart card (Stacked bar for Admin, Doughnut for Student)
         JPanel leftCard = Theme.card();
-        leftCard.setLayout(new BorderLayout(0, 8));
+        leftCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        leftCard.setLayout(new BorderLayout(0, 6));
         JPanel leftHead = new JPanel();
         leftHead.setOpaque(false);
         leftHead.setLayout(new BoxLayout(leftHead, BoxLayout.Y_AXIS));
@@ -172,6 +179,8 @@ public class DashboardPanel extends JPanel implements Refreshable {
             activeStatusFilter = statusLabel.equals(activeStatusFilter) ? null : statusLabel;
             refreshUpcomingTable();
         });
+        stackedChart.setPreferredSize(new Dimension(380, 138));
+        doughnutChart.setPreferredSize(new Dimension(340, 138));
         leftChartBody.setOpaque(false);
         leftChartBody.add(stackedChart, "ADMIN");
         leftChartBody.add(doughnutChart, "STUDENT");
@@ -179,7 +188,10 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
         // Right chart card (Grouped assessments timeline / Module workload bar chart)
         JPanel rightCard = Theme.card();
-        rightCard.setLayout(new BorderLayout(0, 8));
+        rightCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        rightCard.setLayout(new BorderLayout(0, 6));
         JPanel rightHead = new JPanel(new BorderLayout(8, 0));
         rightHead.setOpaque(false);
         JPanel rightTitles = new JPanel();
@@ -194,6 +206,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         rightHead.add(periodBox, BorderLayout.EAST);
         rightCard.add(rightHead, BorderLayout.NORTH);
 
+        barChart.setPreferredSize(new Dimension(380, 138));
         barChart.setOnBarClick(key -> {
             if (context.getSessionContext().isStudent() && key != null) {
                 navigateCourseworkSearch.accept(key);
@@ -212,18 +225,50 @@ public class DashboardPanel extends JPanel implements Refreshable {
         lower.setAlignmentX(LEFT_ALIGNMENT);
 
         JPanel recentCard = Theme.card();
-        recentCard.setLayout(new BorderLayout(0, 8));
+        recentCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        recentCard.setLayout(new BorderLayout(0, 6));
+        JPanel recentHead = new JPanel(new BorderLayout(8, 0));
+        recentHead.setOpaque(false);
         JLabel recentTitle = new JLabel("Recently added");
         recentTitle.setFont(Theme.h2());
-        recentCard.add(recentTitle, BorderLayout.NORTH);
+        recentHead.add(recentTitle, BorderLayout.WEST);
+        recentHead.add(recentPositionLabel, BorderLayout.EAST);
+        recentCard.add(recentHead, BorderLayout.NORTH);
+
         recentList.setOpaque(false);
-        recentList.setLayout(new BoxLayout(recentList, BoxLayout.Y_AXIS));
+        recentList.setLayout(new BorderLayout());
         recentCard.add(recentList, BorderLayout.CENTER);
-        JLabel queueNote = Theme.caption("Newest first · bounded FIFO queue (capacity 5)");
-        recentCard.add(queueNote, BorderLayout.SOUTH);
+
+        JPanel recentFooter = new JPanel(new BorderLayout(8, 0));
+        recentFooter.setOpaque(false);
+        JLabel queueNote = Theme.caption("Newest first · FIFO queue (capacity 5)");
+        recentFooter.add(queueNote, BorderLayout.WEST);
+        JPanel navControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        navControls.setOpaque(false);
+        prevRecentButton.addActionListener(e -> {
+            if (recentIndex > 0) {
+                recentIndex--;
+                renderRecentCarousel();
+            }
+        });
+        nextRecentButton.addActionListener(e -> {
+            if (recentIndex < recentItems.size() - 1) {
+                recentIndex++;
+                renderRecentCarousel();
+            }
+        });
+        navControls.add(prevRecentButton);
+        navControls.add(nextRecentButton);
+        recentFooter.add(navControls, BorderLayout.EAST);
+        recentCard.add(recentFooter, BorderLayout.SOUTH);
 
         JPanel upcomingCard = Theme.card();
-        upcomingCard.setLayout(new BorderLayout(0, 8));
+        upcomingCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        upcomingCard.setLayout(new BorderLayout(0, 6));
         JPanel upHead = new JPanel(new BorderLayout(8, 0));
         upHead.setOpaque(false);
         JLabel upcomingTitle = new JLabel("Due next 14 days");
@@ -238,7 +283,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         upcomingTable.setAutoCreateRowSorter(false);
         upcomingTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         upcomingTable.getTableHeader().setReorderingAllowed(false);
-        upcomingTable.setPreferredScrollableViewportSize(new Dimension(380, 150));
+        upcomingTable.setPreferredScrollableViewportSize(new Dimension(380, 82));
         JScrollPane scroll = new JScrollPane(upcomingTable);
         scroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
@@ -265,6 +310,9 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
     private JPanel clickableMetric(JLabel captionLabel, JLabel valueLabel, Color accent, Runnable onClick) {
         JPanel card = Theme.card();
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(7, 14, 7, 14)));
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         valueLabel.setFont(Theme.metric());
@@ -280,14 +328,14 @@ public class DashboardPanel extends JPanel implements Refreshable {
             public void mouseEntered(MouseEvent e) {
                 card.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(Theme.PRIMARY),
-                        BorderFactory.createEmptyBorder(Theme.PAD, Theme.PAD, Theme.PAD, Theme.PAD)));
+                        BorderFactory.createEmptyBorder(7, 14, 7, 14)));
             }
 
             @Override
             public void mouseExited(MouseEvent e) {
                 card.setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(Theme.BORDER),
-                        BorderFactory.createEmptyBorder(Theme.PAD, Theme.PAD, Theme.PAD, Theme.PAD)));
+                        BorderFactory.createEmptyBorder(7, 14, 7, 14)));
             }
 
             @Override
@@ -302,6 +350,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
     public void clearFilters() {
         activeModuleFilter = null;
         activeStatusFilter = null;
+        recentIndex = 0;
     }
 
     @Override
@@ -434,26 +483,66 @@ public class DashboardPanel extends JPanel implements Refreshable {
     }
 
     private void refreshRecentFeed() {
+        recentItems = new ArrayList<>(dashboard.recentlyAdded());
+        if (recentItems.isEmpty()) {
+            recentIndex = 0;
+        } else if (recentIndex >= recentItems.size()) {
+            recentIndex = recentItems.size() - 1;
+        } else if (recentIndex < 0) {
+            recentIndex = 0;
+        }
+        renderRecentCarousel();
+    }
+
+    private void renderRecentCarousel() {
         recentList.removeAll();
-        List<Coursework> recent = dashboard.recentlyAdded();
-        if (recent.isEmpty()) {
-            recentList.add(Theme.caption("No records yet."));
+        if (recentItems.isEmpty()) {
+            recentPositionLabel.setText("0 / 0");
+            prevRecentButton.setEnabled(false);
+            nextRecentButton.setEnabled(false);
+            JLabel empty = Theme.caption("No records yet.");
+            empty.setBorder(BorderFactory.createEmptyBorder(18, 0, 18, 0));
+            recentList.add(empty, BorderLayout.CENTER);
         } else {
-            for (Coursework coursework : recent) {
-                JPanel row = new JPanel(new BorderLayout());
-                row.setOpaque(false);
-                row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
-                row.setAlignmentX(LEFT_ALIGNMENT);
-                JLabel name = new JLabel(coursework.getTitle());
-                name.setFont(Theme.bodyBold());
-                JLabel module = new JLabel(coursework.getModuleCode());
-                module.setFont(Theme.mono());
-                module.setForeground(Theme.SECONDARY);
-                row.add(name, BorderLayout.WEST);
-                row.add(module, BorderLayout.EAST);
-                recentList.add(row);
-            }
-            recentList.add(Box.createVerticalGlue());
+            Coursework cw = recentItems.get(recentIndex);
+            recentPositionLabel.setText((recentIndex + 1) + " / " + recentItems.size());
+            prevRecentButton.setEnabled(recentIndex > 0);
+            nextRecentButton.setEnabled(recentIndex < recentItems.size() - 1);
+
+            JPanel slide = new JPanel();
+            slide.setBackground(Theme.SURFACE_SUBTLE);
+            slide.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+            slide.setLayout(new BoxLayout(slide, BoxLayout.Y_AXIS));
+
+            JPanel topRow = new JPanel(new BorderLayout(8, 0));
+            topRow.setOpaque(false);
+            topRow.setAlignmentX(LEFT_ALIGNMENT);
+            JLabel titleLbl = new JLabel(cw.getTitle());
+            titleLbl.setFont(Theme.bodyBold());
+            titleLbl.setForeground(Theme.TEXT);
+            JLabel modBadge = Theme.badge(cw.getModuleCode(), Theme.PRIMARY_CONTAINER,
+                    Theme.PRIMARY_DARK, Theme.BORDER);
+            topRow.add(titleLbl, BorderLayout.CENTER);
+            topRow.add(modBadge, BorderLayout.EAST);
+            slide.add(topRow);
+            slide.add(Box.createVerticalStrut(6));
+
+            String dueText = cw.getDueDate() == null ? "No due date"
+                    : com.academicplanner.util.DateUtils.format(cw.getDueDate());
+            JLabel metaLbl = Theme.caption("Due: " + dueText + "  ·  Priority: " + cw.getPriority().getLabel());
+            metaLbl.setAlignmentX(LEFT_ALIGNMENT);
+            slide.add(metaLbl);
+            slide.add(Box.createVerticalStrut(4));
+
+            Status st = context.getCourseworkController().effectiveStatus(cw);
+            JLabel statusLbl = Theme.caption("Status: " + st.getLabel()
+                    + "  ·  Est. " + String.format("%.1f hrs", cw.getEstimatedHours()));
+            statusLbl.setAlignmentX(LEFT_ALIGNMENT);
+            slide.add(statusLbl);
+
+            recentList.add(slide, BorderLayout.CENTER);
         }
         recentList.revalidate();
         recentList.repaint();
@@ -495,6 +584,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
     /** Table model for the upcoming-work table. */
     private static final class UpcomingModel extends AbstractTableModel {
+
         private final String[] columns = {"Title", "Module", "Due"};
         private final List<Coursework> rows = new ArrayList<>();
 

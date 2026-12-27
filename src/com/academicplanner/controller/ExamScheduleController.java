@@ -55,7 +55,10 @@ public class ExamScheduleController {
         ExamSchedule created = new ExamSchedule(IdGenerator.nextId(),
                 v.moduleCode, v.className, v.date, v.start, v.end, v.venue, v.instructions);
         exams.add(created);
-        persistAndNotify("Added exam for " + v.moduleCode);
+        if (!ControllerSupport.persistAndNotify(saveAll, () -> exams.delete(created.getId()),
+                listener, "Added exam for " + v.moduleCode)) {
+            return null;
+        }
         return created;
     }
 
@@ -73,6 +76,7 @@ public class ExamScheduleController {
             throw new ValidationException("That examination record no longer exists.");
         }
         ValidatedExam v = validate(id, moduleCode, className, dateText, startText, endText, venue, instructions);
+        ExamSchedule before = existing.copy();
         existing.setModuleCode(v.moduleCode);
         existing.setClassName(v.className);
         existing.setExamDate(v.date);
@@ -80,14 +84,17 @@ public class ExamScheduleController {
         existing.setEndTime(v.end);
         existing.setVenue(v.venue);
         existing.setInstructions(v.instructions);
-        persistAndNotify("Updated exam for " + v.moduleCode);
+        ControllerSupport.persistAndNotify(saveAll, () -> exams.update(before),
+                listener, "Updated exam for " + v.moduleCode);
     }
 
     public void delete(String id) {
         session.requireAdmin();
+        int position = exams.indexOf(id);
         ExamSchedule removed = exams.delete(id);
         if (removed != null) {
-            persistAndNotify("Deleted exam for " + removed.getModuleCode());
+            ControllerSupport.persistAndNotify(saveAll, () -> exams.add(position, removed),
+                    listener, "Deleted exam for " + removed.getModuleCode());
         }
     }
 
@@ -143,19 +150,6 @@ public class ExamScheduleController {
             return LocalTime.parse(text.trim());
         } catch (DateTimeParseException ex) {
             throw new ValidationException(label + " must use 24-hour HH:mm format (for example 09:30).");
-        }
-    }
-
-    private void persistAndNotify(String message) {
-        try {
-            saveAll.run();
-        } catch (RuntimeException ex) {
-            if (listener != null) {
-                listener.error("Could not save data: " + ex.getMessage());
-            }
-        }
-        if (listener != null) {
-            listener.dataChanged(message);
         }
     }
 

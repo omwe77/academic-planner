@@ -155,17 +155,14 @@ public final class SearchSortService {
     }
 
     /**
-     * Exact Binary Search by title (case-insensitive) on an already-sorted list.
+     * Exact Binary Search by title (case-insensitive) in O(log n) lookup time
+     * (plus duplicate range expansion).
      *
-     * <p><strong>Precondition:</strong> {@code sortedByTitle} must be sorted in
-     * ascending order by {@link #BY_TITLE_ASC}.</p>
-     *
-     * @throws IllegalStateException when the list is not sorted by title
+     * <p><strong>Precondition:</strong> {@code sortedByTitle} must already be
+     * sorted ascending by {@link #BY_TITLE_ASC}. Call {@link #isSorted(List, Comparator)}
+     * externally when validating untrusted order.</p>
      */
     public static List<Coursework> binarySearchByTitle(List<Coursework> sortedByTitle, String exactTitle) {
-        if (!isSorted(sortedByTitle, BY_TITLE_ASC)) {
-            throw new IllegalStateException("Binary search precondition failed: list must be sorted by title.");
-        }
         if (sortedByTitle == null || sortedByTitle.isEmpty() || exactTitle == null || exactTitle.trim().isEmpty()) {
             return new ArrayList<>();
         }
@@ -193,17 +190,14 @@ public final class SearchSortService {
     }
 
     /**
-     * Exact Binary Search by due date on an already-sorted list.
+     * Exact Binary Search by due date in O(log n) lookup time
+     * (plus duplicate range expansion).
      *
-     * <p><strong>Precondition:</strong> {@code sortedByDate} must be sorted in
-     * ascending order by {@link #BY_DUE_DATE_ASC}.</p>
-     *
-     * @throws IllegalStateException when the list is not sorted by due date
+     * <p><strong>Precondition:</strong> {@code sortedByDate} must already be
+     * sorted ascending by {@link #BY_DUE_DATE_ASC}. Call {@link #isSorted(List, Comparator)}
+     * externally when validating untrusted order.</p>
      */
     public static List<Coursework> binarySearchByDate(List<Coursework> sortedByDate, LocalDate exactDate) {
-        if (!isSorted(sortedByDate, BY_DUE_DATE_ASC)) {
-            throw new IllegalStateException("Binary search precondition failed: list must be sorted by due date.");
-        }
         if (sortedByDate == null || sortedByDate.isEmpty() || exactDate == null) {
             return new ArrayList<>();
         }
@@ -230,16 +224,16 @@ public final class SearchSortService {
     }
 
     /**
-     * Convenience wrapper that sorts a copy by title with Merge Sort and runs
-     * {@link #binarySearchByTitle(List, String)}.
+     * Sorts a copy by title with Merge Sort (O(n log n)) and runs
+     * {@link #binarySearchByTitle(List, String)} (O(log n)).
      */
     public static List<Coursework> sortAndBinarySearchByTitle(List<Coursework> items, String exactTitle) {
         return binarySearchByTitle(mergeSort(items, BY_TITLE_ASC), exactTitle);
     }
 
     /**
-     * Convenience wrapper that sorts a copy by due date with Merge Sort and runs
-     * {@link #binarySearchByDate(List, LocalDate)}.
+     * Sorts a copy by due date with Merge Sort (O(n log n)) and runs
+     * {@link #binarySearchByDate(List, LocalDate)} (O(log n)).
      */
     public static List<Coursework> sortAndBinarySearchByDate(List<Coursework> items, LocalDate exactDate) {
         return binarySearchByDate(mergeSort(items, BY_DUE_DATE_ASC), exactDate);

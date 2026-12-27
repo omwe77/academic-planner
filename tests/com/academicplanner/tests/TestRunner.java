@@ -78,6 +78,10 @@ public final class TestRunner {
         run("auth and role separation", TestRunner::authAndRoleTests);
         run("timetable and exams", TestRunner::scheduleAndExamTests);
         run("reports and module guards", TestRunner::reportsAndGuardTests);
+        run("csv safety and migration", TestRunner::csvSafetyAndMigrationTests);
+        run("progress undo and save errors", TestRunner::progressUndoAndSaveErrorTests);
+        run("queue sync, undo safety, and csv cleanup", TestRunner::queueUndoAndCsvCleanupTests);
+        run("undo ui sync and admin registration", TestRunner::undoUiSyncAndAdminRegTests);
 
         System.out.println("------------------------------------------------------------");
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -644,13 +648,14 @@ public final class TestRunner {
 
     private static void binarySearchTests() {
         List<Coursework> unsorted = List.of(sample("Zebra"), sample("Alpha"));
-        boolean threwOnUnsorted = false;
-        try {
-            SearchSortService.binarySearchByTitle(unsorted, "Alpha");
-        } catch (IllegalStateException ex) {
-            threwOnUnsorted = true;
-        }
-        check("binary search rejects unsorted input", threwOnUnsorted, threwOnUnsorted);
+        check("isSorted helper detects unsorted input",
+                !SearchSortService.isSorted(unsorted, SearchSortService.BY_TITLE_ASC),
+                "expected false");
+        check("isSorted helper accepts merge-sorted input",
+                SearchSortService.isSorted(
+                        SearchSortService.mergeSort(unsorted, SearchSortService.BY_TITLE_ASC),
+                        SearchSortService.BY_TITLE_ASC),
+                "expected true");
 
         LocalDate d1 = LocalDate.of(2026, 12, 12);
         LocalDate d2 = LocalDate.of(2026, 12, 18);
@@ -705,6 +710,12 @@ public final class TestRunner {
                 () -> ctx.getAuthService().setupInitialAdmin(
                         "admin2", "Rogue", "secret123".toCharArray(), "secret123".toCharArray()),
                 "already configured");
+
+        User admin2 = ctx.getAuthService().registerAdmin(
+                "teacher2", "Dr. Second", "secret123".toCharArray(), "secret123".toCharArray());
+        check("registerAdmin creates ADMIN role account",
+                admin2.getRole() == Role.ADMIN && ctx.getAuthService().login("teacher2", "secret123".toCharArray(), Role.ADMIN) != null,
+                admin2.getRole());
 
         expectValidation("mismatched student registration passwords rejected",
                 () -> ctx.getAuthService().registerStudent(
@@ -851,6 +862,585 @@ public final class TestRunner {
         check("unauthenticated study task add rejected", unauthBlocked, unauthBlocked);
     }
 
+    private static void csvSafetyAndMigrationTests() throws Exception {
+        // 1. Truncated & invalid field values with exact line number
+        expectCorruptLine("truncated module record rejected",
+                "# Academic Planner data v2\nMODULE,CS5001NI,Networks\n", "line 2");
+        expectCorruptLine("negative module credits rejected",
+                "# Academic Planner data v2\nMODULE,CS5001NI,Networks,-5\n", "line 2");
+        expectCorruptLine("truncated coursework record rejected",
+                "# Academic Planner data v2\nCOURSEWORK,id1,Title\n", "line 2");
+        expectCorruptLine("invalid coursework priority rejected",
+                "# Academic Planner data v2\nCOURSEWORK,id1,Title,Desc,CS5001NI,2026-12-20,5.0,URGENT,NOT_STARTED,2026-12-01 10:00:00\n",
+                "line 2");
+        expectCorruptLine("invalid coursework status rejected",
+                "# Academic Planner data v2\nCOURSEWORK,id1,Title,Desc,CS5001NI,2026-12-20,5.0,HIGH,DONE,2026-12-01 10:00:00\n",
+                "line 2");
+        expectCorruptLine("invalid user active boolean rejected",
+                "# Academic Planner data v2\nUSER,u1,alice,Alice,hash,salt,STUDENT,yes\n", "line 2");
+        expectCorruptLine("truncated schedule record rejected",
+                "# Academic Planner data v2\nSCHEDULE,s1,CS5001NI,L5C1,MONDAY\n", "line 2");
+        expectCorruptLine("truncated exam record rejected",
+                "# Academic Planner data v2\nEXAM,e1,CS5001NI,L5C1,2027-01-10\n", "line 2");
+        expectCorruptLine("invalid progress status rejected",
+                "# Academic Planner data v2\nPROGRESS,cw1,u1,FINISHED,2026-12-01 10:00:00\n", "line 2");
+        expectCorruptLine("unknown record kind rejected",
+                "# Academic Planner data v2\nBOGUS,1,2,3\n", "line 2");
+
+        // 2. Legacy 5-column TASK record compatibility
+        Path legacyTaskFile = tempDir().resolve("legacy-task.csv");
+        Files.write(legacyTaskFile,
+                ("# Academic Planner data v1\nTASK,t1,cw1,Legacy step,true\n").getBytes(StandardCharsets.UTF_8));
+        CsvStore.Snapshot snap = new CsvStore(legacyTaskFile).load();
+        check("legacy 5-column TASK record still loads",
+                snap.getTasks().size() == 1 && snap.getTasks().get(0).isDone(),
+                snap.getTasks().size());
+
+        // 3. Corrupt file preserved and saves blocked after failed load
+        Path corruptFile = tempDir().resolve("corrupt-preserve.csv");
+        String corruptBody = "# Academic Planner data v2\nMODULE,BAD,Broken\n";
+        Files.write(corruptFile, corruptBody.getBytes(StandardCharsets.UTF_8));
+        AppContext corruptCtx = new AppContext(new PersistenceService(corruptFile));
+        boolean loadThrew = false;
+        try {
+            corruptCtx.loadAll();
+        } catch (IOException ex) {
+            loadThrew = true;
+        }
+        check("corrupt data load throws IOException", loadThrew, loadThrew);
+        boolean saveBlocked = false;
+        try {
+            corruptCtx.saveAll();
+        } catch (IllegalStateException ex) {
+            saveBlocked = ex.getCause() instanceof IOException;
+        }
+        check("save blocked after failed load", saveBlocked, saveBlocked);
+        String afterAttempt = new String(Files.readAllBytes(corruptFile), StandardCharsets.UTF_8);
+        check("corrupt original file remains unchanged", corruptBody.equals(afterAttempt), afterAttempt);
+        Path backup = PersistenceService.backupCorruptFile(corruptFile);
+        check("corrupt backup copy created with identical content",
+                backup != null && Files.exists(backup)
+                && corruptBody.equals(new String(Files.readAllBytes(backup), StandardCharsets.UTF_8)),
+                String.valueOf(backup));
+
+        // 4. Legacy directory migration (all 5 cases)
+        Path migBase = tempDir();
+        Path noneOld = migBase.resolve("none-old.csv");
+        Path noneNew = migBase.resolve("none-new.csv");
+        check("migration case: neither path exists",
+                PersistenceService.migrateLegacyIfNeeded(noneOld, noneNew).status
+                == PersistenceService.MigrationStatus.NONE,
+                "status");
+
+        Path onlyNew = migBase.resolve("only-new.csv");
+        Files.write(onlyNew, "# Academic Planner data v2\nMODULE,M1,New,10\n".getBytes(StandardCharsets.UTF_8));
+        check("migration case: new path only",
+                PersistenceService.migrateLegacyIfNeeded(noneOld, onlyNew).status
+                == PersistenceService.MigrationStatus.NONE,
+                "status");
+
+        Path onlyOld = migBase.resolve("only-old.csv");
+        Path migratedTarget = migBase.resolve("migrated-new.csv");
+        Files.write(onlyOld, "# Academic Planner data v2\nMODULE,M1,Old,20\n".getBytes(StandardCharsets.UTF_8));
+        PersistenceService.MigrationResult migOk = PersistenceService.migrateLegacyIfNeeded(onlyOld, migratedTarget);
+        check("migration case: old path only migrates and preserves old",
+                migOk.status == PersistenceService.MigrationStatus.MIGRATED
+                && Files.exists(onlyOld) && Files.exists(migratedTarget),
+                migOk.status);
+
+        Path bothOld = migBase.resolve("both-old.csv");
+        Path bothNew = migBase.resolve("both-new.csv");
+        Files.write(bothOld, "# Academic Planner data v2\nMODULE,OLD,Old,10\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(bothNew, "# Academic Planner data v2\nMODULE,NEW,New,20\n".getBytes(StandardCharsets.UTF_8));
+        check("migration case: both paths exist reports conflict without overwrite",
+                PersistenceService.migrateLegacyIfNeeded(bothOld, bothNew).status
+                == PersistenceService.MigrationStatus.CONFLICT_BOTH_EXIST
+                && new String(Files.readAllBytes(bothOld), StandardCharsets.UTF_8).contains("OLD")
+                && new String(Files.readAllBytes(bothNew), StandardCharsets.UTF_8).contains("NEW"),
+                "conflict");
+
+        Path badOld = migBase.resolve("bad-old.csv");
+        Path badTarget = migBase.resolve("bad-target.csv");
+        Files.write(badOld, "# Academic Planner data v2\nMODULE,BAD\n".getBytes(StandardCharsets.UTF_8));
+        PersistenceService.MigrationResult badRes = PersistenceService.migrateLegacyIfNeeded(badOld, badTarget);
+        check("migration case: corrupt old path preserved and target not created",
+                badRes.status == PersistenceService.MigrationStatus.LEGACY_CORRUPT
+                && Files.exists(badOld) && !Files.exists(badTarget),
+                badRes.status);
+    }
+
+    private static void expectCorruptLine(String name, String content, String expectedLine) throws IOException {
+        Path f = tempDir().resolve("corrupt-case.csv");
+        Files.write(f, content.getBytes(StandardCharsets.UTF_8));
+        boolean matched = false;
+        String observed = "no exception";
+        try {
+            new CsvStore(f).load();
+        } catch (IOException ex) {
+            observed = ex.getMessage();
+            matched = observed != null && observed.contains(expectedLine);
+        }
+        check(name, matched, observed);
+    }
+
+    private static void progressUndoAndSaveErrorTests() throws Exception {
+        Path file = tempDir().resolve("progress-undo.csv");
+        AppContext ctx = new AppContext(new PersistenceService(file));
+        User admin = ctx.getAuthService().setupInitialAdmin(
+                "admin-u", "Admin", "secret123".toCharArray(), "secret123".toCharArray());
+        User stu1 = ctx.getAuthService().registerStudent(
+                "stu-a", "Alice", "secret123".toCharArray(), "secret123".toCharArray());
+        User stu2 = ctx.getAuthService().registerStudent(
+                "stu-b", "Bob", "secret123".toCharArray(), "secret123".toCharArray());
+
+        ctx.getSessionContext().setCurrentUser(admin);
+        ctx.getModuleController().add("CS5003NI", "DSA", "20");
+        Coursework cw = ctx.getCourseworkController().add("CW Progress", "Desc", "CS5003NI",
+                LocalDate.now().plusDays(10).toString(), "6", Priority.HIGH, Status.NOT_STARTED);
+
+        // Two students set different progress statuses
+        ctx.getSessionContext().setCurrentUser(stu1);
+        ctx.getCourseworkController().advanceStatus(cw.getId()); // IN_PROGRESS
+        ctx.getCourseworkController().advanceStatus(cw.getId()); // SUBMITTED
+        ctx.getStudyTaskController().add(cw.getId(), "Alice task");
+
+        ctx.getSessionContext().setCurrentUser(stu2);
+        ctx.getCourseworkController().advanceStatus(cw.getId()); // IN_PROGRESS
+
+        // Admin deletes coursework -> cascades to tasks and both students' progress
+        ctx.getSessionContext().setCurrentUser(admin);
+        ctx.getCourseworkController().delete(cw.getId());
+        check("delete clears progress records",
+                ctx.getCourseworkRepository().findById(cw.getId()) == null
+                && ctx.getStudyTaskRepository().listFor(cw.getId()).isEmpty(),
+                "deleted");
+
+        // Undo restores coursework, task, and BOTH students' exact progress
+        ctx.getCourseworkController().undo();
+        ctx.getSessionContext().setCurrentUser(stu1);
+        Status stu1After = ctx.getCourseworkController().effectiveStatus(cw);
+        ctx.getSessionContext().setCurrentUser(stu2);
+        Status stu2After = ctx.getCourseworkController().effectiveStatus(cw);
+        check("undo restores both students exact progress",
+                stu1After == Status.SUBMITTED && stu2After == Status.IN_PROGRESS
+                && ctx.getStudyTaskRepository().listFor(cw.getId()).size() == 1,
+                stu1After + " / " + stu2After);
+
+        // Redo deletes coursework, task, and progress again
+        ctx.getSessionContext().setCurrentUser(admin);
+        ctx.getCourseworkController().redo();
+        ctx.getSessionContext().setCurrentUser(stu1);
+        Status stu1Redo = ctx.getCourseworkController().effectiveStatus(cw);
+        check("redo removes restored progress again",
+                ctx.getCourseworkRepository().findById(cw.getId()) == null && stu1Redo == Status.NOT_STARTED,
+                stu1Redo);
+
+        // Save failure rollback & UI sync across controllers
+        java.util.concurrent.atomic.AtomicInteger errorCount = new java.util.concurrent.atomic.AtomicInteger();
+        final String[] lastDataMsg = {""};
+        com.academicplanner.controller.AppListener spy = new com.academicplanner.controller.AppListener() {
+            @Override
+            public void dataChanged(String message) {
+                lastDataMsg[0] = message;
+            }
+
+            @Override
+            public void error(String message) {
+                errorCount.incrementAndGet();
+            }
+        };
+        com.academicplanner.repository.ModuleRepository modRepo = new com.academicplanner.repository.ModuleRepository();
+        modRepo.add(new Module("CS5001NI", "Net", 20));
+        com.academicplanner.repository.TeachingScheduleRepository schRepo
+                = new com.academicplanner.repository.TeachingScheduleRepository();
+        com.academicplanner.controller.SessionContext sess = new com.academicplanner.controller.SessionContext();
+        sess.setCurrentUser(admin);
+        com.academicplanner.controller.TeachingScheduleController failingSch
+                = new com.academicplanner.controller.TeachingScheduleController(
+                        schRepo, modRepo, sess, () -> {
+                            throw new IllegalStateException(new IOException("disk full"));
+                        });
+        failingSch.setListener(spy);
+        failingSch.add("CS5001NI", "L5C1", DayOfWeek.MONDAY, "09:00", "11:00", "R1", "Staff");
+        check("teaching schedule save failure rolls back and reports error",
+                errorCount.get() == 1 && schRepo.getAll().isEmpty() && lastDataMsg[0].startsWith("Save failed"),
+                "errors=" + errorCount.get() + ",size=" + schRepo.getAll().size() + ",msg=" + lastDataMsg[0]);
+
+        // Toggle save flag to test add/update/delete rollback across Coursework, Module, StudyTask, and Exam
+        final boolean[] failSave = {false};
+        Runnable conditionalSave = () -> {
+            if (failSave[0]) {
+                throw new IllegalStateException(new IOException("simulated disk error"));
+            }
+        };
+        com.academicplanner.repository.ModuleRepository rMod = new com.academicplanner.repository.ModuleRepository();
+        CourseworkRepository rCw = new CourseworkRepository();
+        StudyTaskRepository rTask = new StudyTaskRepository();
+        com.academicplanner.repository.TeachingScheduleRepository rSch
+                = new com.academicplanner.repository.TeachingScheduleRepository();
+        com.academicplanner.repository.ExamScheduleRepository rEx
+                = new com.academicplanner.repository.ExamScheduleRepository();
+        com.academicplanner.repository.CourseworkProgressRepository rProg
+                = new com.academicplanner.repository.CourseworkProgressRepository();
+        com.academicplanner.repository.UndoManager rUndo = new com.academicplanner.repository.UndoManager();
+        ValidationService rVal = new ValidationService();
+        com.academicplanner.repository.UserRepository rUsers = new com.academicplanner.repository.UserRepository();
+        com.academicplanner.controller.SessionContext rSess = new com.academicplanner.controller.SessionContext();
+        com.academicplanner.service.AuthService rAuth = new com.academicplanner.service.AuthService(rUsers, rSess);
+        PersistenceService rPers = new PersistenceService(tempDir().resolve("unused.csv"));
+
+        // AuthService failed save rollback for initial admin setup & student registration
+        failSave[0] = true;
+        boolean adminSaveBlocked = false;
+        try {
+            rAuth.setupInitialAdmin("adm1", "Admin", "secret123".toCharArray(), "secret123".toCharArray(), conditionalSave);
+        } catch (ValidationException ex) {
+            adminSaveBlocked = true;
+        }
+        check("failed admin setup save rolls back user and keeps session unauthenticated",
+                adminSaveBlocked && !rUsers.hasAdmin() && !rSess.isAuthenticated(),
+                rUsers.size() + " / " + rSess.isAuthenticated());
+
+        failSave[0] = false;
+        User rAdmin = rAuth.setupInitialAdmin("adm1", "Admin", "secret123".toCharArray(), "secret123".toCharArray(), conditionalSave);
+        failSave[0] = true;
+        rSess.logout();
+        boolean stuSaveBlocked = false;
+        try {
+            rAuth.registerStudent("stu-x", "Student X", "secret123".toCharArray(), "secret123".toCharArray(), conditionalSave);
+        } catch (ValidationException ex) {
+            stuSaveBlocked = true;
+        }
+        check("failed student reg save rolls back user and keeps session unauthenticated",
+                stuSaveBlocked && rUsers.findByUsername("stu-x") == null && !rSess.isAuthenticated(),
+                String.valueOf(rUsers.findByUsername("stu-x")));
+
+        failSave[0] = false;
+        rSess.setCurrentUser(rAdmin);
+        ModuleController rModCtrl = new ModuleController(rMod, rCw, rTask, rSch, rEx, rUndo, rVal, rPers, rSess, conditionalSave);
+        CourseworkController rCwCtrl = new CourseworkController(rCw, rMod, rTask, rProg, rUndo, rVal, rPers, rSess, conditionalSave);
+        StudyTaskController rTaskCtrl = new StudyTaskController(rTask, rCw, rUndo, rVal, rSess, conditionalSave);
+        com.academicplanner.controller.ExamScheduleController rExCtrl
+                = new com.academicplanner.controller.ExamScheduleController(rEx, rMod, rSess, conditionalSave);
+        rModCtrl.add("CS5003NI", "DSA", "20");
+        Coursework baseCw = rCwCtrl.add("Base CW", "d", "CS5003NI",
+                LocalDate.now().plusDays(7).toString(), "4", Priority.MEDIUM, Status.NOT_STARTED);
+        rTaskCtrl.add(baseCw.getId(), "Step 1");
+        String baseTaskId = rTaskCtrl.listFor(baseCw.getId()).get(0).getId();
+        com.academicplanner.model.ExamSchedule baseEx = rExCtrl.add("CS5003NI", "L5C1",
+                LocalDate.now().plusDays(14).toString(), "09:00", "11:00", "Hall 1", "");
+
+        // Trigger save failures across add/update/delete
+        failSave[0] = true;
+        rModCtrl.add("CS5099NI", "Extra", "15");
+        rModCtrl.update("CS5003NI", "CS5003NI", "Changed Name", "20");
+        rCwCtrl.update(baseCw.getId(), "Mutated CW", "d", "CS5003NI",
+                LocalDate.now().plusDays(8).toString(), "9", Priority.HIGH, Status.SUBMITTED);
+        rCwCtrl.delete(baseCw.getId());
+        rTaskCtrl.update(baseTaskId, "Mutated Step");
+        rExCtrl.delete(baseEx.getId());
+        failSave[0] = false;
+
+        check("failed module add and update rolled back",
+                rMod.findByCode("CS5099NI") == null && "DSA".equals(rMod.findByCode("CS5003NI").getName()),
+                rMod.findByCode("CS5003NI").getName());
+        check("failed coursework update and delete rolled back",
+                rCw.findById(baseCw.getId()) != null
+                && "Base CW".equals(rCw.findById(baseCw.getId()).getTitle())
+                && rTaskCtrl.listFor(baseCw.getId()).size() == 1,
+                rCw.findById(baseCw.getId()).getTitle());
+        check("failed study task update and exam delete rolled back",
+                "Step 1".equals(rTask.findById(baseTaskId).getTitle()) && rEx.findById(baseEx.getId()) != null,
+                rTask.findById(baseTaskId).getTitle());
+
+        // Student blocked from admin-only schedule/exam mutations
+        sess.setCurrentUser(stu1);
+        boolean stuSchBlocked = false;
+        try {
+            failingSch.add("CS5001NI", "L5C1", DayOfWeek.TUESDAY, "09:00", "11:00", "R1", "Staff");
+        } catch (SecurityException ex) {
+            stuSchBlocked = true;
+        }
+        check("student blocked from teaching schedule add", stuSchBlocked, stuSchBlocked);
+
+        // Queue capacity & order preserved across reload AND delete/undo/redo of recent & older items
+        Path qFile = tempDir().resolve("queue-reload.csv");
+        AppContext qCtx = new AppContext(new PersistenceService(qFile));
+        qCtx.loadAll();
+        signInTestAdmin(qCtx);
+        for (int i = 1; i <= 7; i++) {
+            qCtx.getCourseworkController().add("Item " + i, "d", "CS5003NI",
+                    LocalDate.now().plusDays(i).toString(), "2", Priority.LOW, Status.NOT_STARTED);
+        }
+        AppContext qReloaded = new AppContext(new PersistenceService(qFile));
+        qReloaded.loadAll();
+        List<Coursework> recentReloaded = qReloaded.getCourseworkRepository().getRecentNewestFirst();
+        check("recent queue bounded at 5 and newest-first after reload",
+                recentReloaded.size() == 5 && "Item 7".equals(recentReloaded.get(0).getTitle()),
+                recentReloaded.size() + " / " + (recentReloaded.isEmpty() ? "empty" : recentReloaded.get(0).getTitle()));
+
+        // Recent feed now holds newest-first: [Item 7, Item 6, Item 5, Item 4, Item 3]
+        // 1) Delete a recent item in the middle (Item 5), then undo -> redo -> undo
+        String beforeRecentOrder = cwTitles(qCtx.getCourseworkRepository().getRecentNewestFirst());
+        Coursework item5 = findCwByTitle(qCtx.getCourseworkRepository(), "Item 5");
+        qCtx.getCourseworkController().delete(item5.getId());
+        qCtx.getCourseworkController().undo();
+        String afterUndoRecent = cwTitles(qCtx.getCourseworkRepository().getRecentNewestFirst());
+        qCtx.getCourseworkController().redo();
+        qCtx.getCourseworkController().undo();
+        String afterRepeatedUndo = cwTitles(qCtx.getCourseworkRepository().getRecentNewestFirst());
+        check("undo/redo of recent item restores exact queue ordering and capacity",
+                beforeRecentOrder.equals(afterUndoRecent) && beforeRecentOrder.equals(afterRepeatedUndo)
+                && qCtx.getCourseworkRepository().getRecentNewestFirst().size() == 5,
+                beforeRecentOrder + " vs " + afterRepeatedUndo);
+
+        // 2) Delete an older item NOT in the recent queue (Item 1), then undo -> order unchanged
+        Coursework item1 = findCwByTitle(qCtx.getCourseworkRepository(), "Item 1");
+        qCtx.getCourseworkController().delete(item1.getId());
+        qCtx.getCourseworkController().undo();
+        String afterOldUndo = cwTitles(qCtx.getCourseworkRepository().getRecentNewestFirst());
+        check("undo of older non-recent item does not alter recent queue",
+                beforeRecentOrder.equals(afterOldUndo)
+                && qCtx.getCourseworkRepository().findById(item1.getId()) != null,
+                afterOldUndo);
+    }
+
+    private static void queueUndoAndCsvCleanupTests() throws Exception {
+        final boolean[] failSave = {false};
+        Runnable conditionalSave = () -> {
+            if (failSave[0]) {
+                throw new IllegalStateException(new IOException("simulated disk failure"));
+            }
+        };
+        com.academicplanner.repository.ModuleRepository modRepo = new com.academicplanner.repository.ModuleRepository();
+        CourseworkRepository cwRepo = new CourseworkRepository();
+        StudyTaskRepository taskRepo = new StudyTaskRepository();
+        com.academicplanner.repository.TeachingScheduleRepository schRepo
+                = new com.academicplanner.repository.TeachingScheduleRepository();
+        com.academicplanner.repository.ExamScheduleRepository exRepo
+                = new com.academicplanner.repository.ExamScheduleRepository();
+        com.academicplanner.repository.CourseworkProgressRepository progRepo
+                = new com.academicplanner.repository.CourseworkProgressRepository();
+        com.academicplanner.repository.UndoManager undoMgr = new com.academicplanner.repository.UndoManager();
+        ValidationService val = new ValidationService();
+        com.academicplanner.controller.SessionContext sess = new com.academicplanner.controller.SessionContext();
+        sess.setCurrentUser(new User("adm", "adm", "Admin", "h", "s", Role.ADMIN, true));
+        PersistenceService pers = new PersistenceService(tempDir().resolve("unused-reg.csv"));
+
+        final List<String> dataMsgs = new ArrayList<>();
+        final List<String> errorMsgs = new ArrayList<>();
+        com.academicplanner.controller.AppListener spy = new com.academicplanner.controller.AppListener() {
+            @Override
+            public void dataChanged(String message) {
+                dataMsgs.add(message);
+            }
+
+            @Override
+            public void error(String message) {
+                errorMsgs.add(message);
+            }
+        };
+
+        ModuleController modCtrl = new ModuleController(modRepo, cwRepo, taskRepo, schRepo, exRepo,
+                undoMgr, val, pers, sess, conditionalSave);
+        CourseworkController cwCtrl = new CourseworkController(cwRepo, modRepo, taskRepo, progRepo,
+                undoMgr, val, pers, sess, conditionalSave);
+        StudyTaskController taskCtrl = new StudyTaskController(taskRepo, cwRepo, undoMgr, val, sess, conditionalSave);
+        modCtrl.setListener(spy);
+        cwCtrl.setListener(spy);
+        taskCtrl.setListener(spy);
+
+        modCtrl.add("CS5003NI", "DSA", "20");
+        for (int i = 1; i <= 7; i++) {
+            cwCtrl.add("CW " + i, "d", "CS5003NI", LocalDate.now().plusDays(i).toString(),
+                    "3", Priority.MEDIUM, Status.NOT_STARTED);
+        }
+        // Recent queue newest-first: [CW 7, CW 6, CW 5, CW 4, CW 3]; CW 5 is index 2
+        Coursework cw5 = findCwByTitle(cwRepo, "CW 5");
+        String cw5Id = cw5.getId();
+
+        // 1. Update + failed update rollback + undo/redo edit + delete keep recent queue synchronized
+        cwCtrl.update(cw5Id, "CW 5 Updated", "d2", "CS5003NI",
+                LocalDate.now().plusDays(5).toString(), "7", Priority.HIGH, Status.IN_PROGRESS);
+        List<Coursework> recentAfterEdit = cwRepo.getRecentNewestFirst();
+        check("recent queue reflects updated title at original position",
+                recentAfterEdit.size() == 5
+                && cw5Id.equals(recentAfterEdit.get(2).getId())
+                && "CW 5 Updated".equals(recentAfterEdit.get(2).getTitle())
+                && cwRepo.findById(cw5Id) == recentAfterEdit.get(2),
+                cwTitles(recentAfterEdit));
+
+        failSave[0] = true;
+        cwCtrl.update(cw5Id, "CW 5 Failed", "d3", "CS5003NI",
+                LocalDate.now().plusDays(6).toString(), "8", Priority.LOW, Status.SUBMITTED);
+        failSave[0] = false;
+        check("failed update rollback restores recent queue entry as well as list entry",
+                "CW 5 Updated".equals(cwRepo.findById(cw5Id).getTitle())
+                && "CW 5 Updated".equals(cwRepo.getRecentNewestFirst().get(2).getTitle()),
+                cwTitles(cwRepo.getRecentNewestFirst()));
+
+        cwCtrl.undo(); // back to CW 5
+        cwCtrl.delete(cw5Id);
+        boolean cw5StillInRecent = false;
+        for (Coursework c : cwRepo.getRecentNewestFirst()) {
+            if (cw5Id.equals(c.getId())) {
+                cw5StillInRecent = true;
+            }
+        }
+        check("delete after edit undo removes item from recent queue by ID",
+                cwRepo.findById(cw5Id) == null && !cw5StillInRecent && cwRepo.getRecentNewestFirst().size() == 4,
+                cwTitles(cwRepo.getRecentNewestFirst()));
+        cwCtrl.undo(); // restore CW 5 -> queue back to 5
+
+        // 2. Undo/redo save-failure safety across StudyTask, Coursework, Module
+        undoMgr.clear();
+        cwCtrl.add("Task2 CW", "desc", "CS5003NI", LocalDate.now().plusDays(9).toString(),
+                "5", Priority.HIGH, Status.IN_PROGRESS);
+        Coursework t2Cw = findCwByTitle(cwRepo, "Task2 CW");
+        taskCtrl.add(t2Cw.getId(), "Task2 Step");
+        String t2TaskId = taskCtrl.listFor(t2Cw.getId()).get(0).getId();
+
+        dataMsgs.clear();
+        errorMsgs.clear();
+        failSave[0] = true;
+        cwCtrl.undo();
+        check("study task undo failure rolls back, preserves stack, and reports error cleanly",
+                taskRepo.findById(t2TaskId) != null && undoMgr.canUndo() && !undoMgr.canRedo()
+                && !errorMsgs.isEmpty() && dataMsgs.contains("Save failed; changes were reverted."),
+                dataMsgs + " / err=" + errorMsgs.size());
+        failSave[0] = false;
+        cwCtrl.undo(); // retry undo cleanly
+        failSave[0] = true;
+        cwCtrl.redo();
+        check("study task redo failure rolls back and keeps redo stack",
+                taskRepo.findById(t2TaskId) == null && undoMgr.canRedo() && !errorMsgs.isEmpty(),
+                "canRedo=" + undoMgr.canRedo());
+        failSave[0] = false;
+        cwCtrl.redo(); // redo succeeds
+
+        modCtrl.update("CS5003NI", "CS5099NI", "DSA Renamed", "20");
+        failSave[0] = true;
+        cwCtrl.undo();
+        check("module edit undo failure restores renamed code and cascade",
+                modRepo.findByCode("CS5099NI") != null
+                && "CS5099NI".equals(cwRepo.findById(t2Cw.getId()).getModuleCode())
+                && undoMgr.canUndo(),
+                cwRepo.findById(t2Cw.getId()).getModuleCode());
+        failSave[0] = false;
+
+        // 3. CsvStore temp-file cleanup on mid-write and move failure
+        Path csvDir = tempDir();
+        Path protectedFile = csvDir.resolve("protected.csv");
+        Path tempSibling = csvDir.resolve("protected.csv.tmp");
+        String baselineCsv = "# Academic Planner data v2\nMODULE,CS5001NI,Networks,20\n";
+        Files.write(protectedFile, baselineCsv.getBytes(StandardCharsets.UTF_8));
+        CsvStore csvStore = new CsvStore(protectedFile);
+
+        boolean writeFailed = false;
+        try {
+            csvStore.save(java.util.Collections.singletonList((Module) null),
+                    java.util.Collections.emptyList(), java.util.Collections.emptyList());
+        } catch (NullPointerException ex) {
+            writeFailed = true;
+        }
+        check("mid-write csv save failure cleans .tmp and keeps original data",
+                writeFailed && !Files.exists(tempSibling)
+                && baselineCsv.equals(new String(Files.readAllBytes(protectedFile), StandardCharsets.UTF_8)),
+                "tmpExists=" + Files.exists(tempSibling));
+
+        boolean moveFailed = false;
+        try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(protectedFile,
+                java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE); java.nio.channels.FileLock lock = ch.lock()) {
+            try {
+                if (lock.isValid()) {
+                    csvStore.save(java.util.Collections.singletonList(new Module("CS9999NI", "New", 20)),
+                            java.util.Collections.emptyList(), java.util.Collections.emptyList());
+                }
+            } catch (IOException ex) {
+                moveFailed = true;
+            }
+        }
+        check("locked target csv save failure cleans .tmp and preserves original data",
+                moveFailed && !Files.exists(tempSibling)
+                && baselineCsv.equals(new String(Files.readAllBytes(protectedFile), StandardCharsets.UTF_8)),
+                "moveFailed=" + moveFailed + ",tmpExists=" + Files.exists(tempSibling));
+    }
+
+    private static void undoUiSyncAndAdminRegTests() throws Exception {
+        AppContext context = new AppContext(new PersistenceService(tempDir().resolve("sync.csv")));
+        signInTestAdmin(context);
+        final boolean[] seenUndoAfterMod = {false};
+        final boolean[] seenUndoAfterCw = {false};
+        final boolean[] seenUndoAfterTask = {false};
+        final String[] phase = {""};
+        context.setListener(new com.academicplanner.controller.AppListener() {
+            @Override
+            public void dataChanged(String message) {
+                if ("mod".equals(phase[0])) {
+                    seenUndoAfterMod[0] = context.getUndoManager().canUndo();
+                } else if ("cw".equals(phase[0])) {
+                    seenUndoAfterCw[0] = context.getUndoManager().canUndo();
+                } else if ("task".equals(phase[0])) {
+                    seenUndoAfterTask[0] = context.getUndoManager().canUndo();
+                }
+            }
+
+            @Override
+            public void error(String message) {
+            }
+        });
+
+        phase[0] = "mod";
+        context.getModuleController().add("CS5098", "Sync Check", "15");
+        check("listener sees canUndo immediately after module add", seenUndoAfterMod[0], seenUndoAfterMod[0]);
+
+        phase[0] = "cw";
+        Coursework cw = context.getCourseworkController().add(
+                "Sync CW", "Desc", "CS5098", "2027-06-15", "6", Priority.MEDIUM, Status.NOT_STARTED);
+        check("listener sees canUndo immediately after coursework add", seenUndoAfterCw[0], seenUndoAfterCw[0]);
+
+        context.getStudyTaskController().add(cw.getId(), "Step 1");
+        String taskId = context.getStudyTaskController().listFor(cw.getId()).get(0).getId();
+        context.getUndoManager().clear();
+        phase[0] = "task";
+        context.getStudyTaskController().toggle(taskId);
+        check("listener sees canUndo immediately after task toggle", seenUndoAfterTask[0], seenUndoAfterTask[0]);
+
+        AppContext authCtx = new AppContext(new PersistenceService(tempDir().resolve("admin-auth.csv")));
+        User admin = authCtx.getAuthService().registerAdmin(
+                "teacher1", "Dr. Teacher", "Secret12!".toCharArray(), "Secret12!".toCharArray(), authCtx::saveAll);
+        boolean rejectedDup = false;
+        try {
+            authCtx.getAuthService().registerAdmin(
+                    "teacher1", "Dup", "Secret12!".toCharArray(), "Secret12!".toCharArray(), authCtx::saveAll);
+        } catch (ValidationException ex) {
+            rejectedDup = ex.getMessage().toLowerCase().contains("already");
+        }
+        check("admin registration succeeds and rejects duplicate id",
+                admin != null && authCtx.getSessionContext().isAdmin() && rejectedDup,
+                "admin=" + (admin != null) + ",rejectedDup=" + rejectedDup);
+    }
+
+    private static Coursework findCwByTitle(CourseworkRepository repo, String title) {
+        for (Coursework c : repo.getAll()) {
+            if (title.equals(c.getTitle())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static String cwTitles(List<Coursework> items) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(items.get(i).getTitle());
+        }
+        return sb.toString();
+    }
+
     private static void signInTestAdmin(AppContext context) {
         context.getSessionContext().setCurrentUser(
                 new User("test-admin", "test-admin", "Test Admin", "hash", "salt", Role.ADMIN, true));
@@ -934,19 +1524,5 @@ public final class TestRunner {
         failed++;
         System.out.println("FAIL  " + name);
         failures.append("  - ").append(name).append("\n");
-    }
-
-    /**
-     * Suppresses the unused-directory warning helper used during development.
-     */
-    @SuppressWarnings("unused")
-    private static int countFiles(Path dir) throws IOException {
-        int count = 0;
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
-            for (Path ignored : stream) {
-                count++;
-            }
-        }
-        return count;
     }
 }

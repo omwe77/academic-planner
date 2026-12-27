@@ -32,6 +32,23 @@ public class ModuleRepository {
         modules.add(module);
     }
 
+    public void add(int index, Module module) {
+        int pos = Math.max(0, Math.min(index, modules.size()));
+        modules.add(pos, module);
+    }
+
+    public int indexOf(String code) {
+        if (code == null) {
+            return -1;
+        }
+        for (int i = 0; i < modules.size(); i++) {
+            if (modules.get(i).getCode().equalsIgnoreCase(code.trim())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /**
      * Updates the module that currently holds {@code originalCode}.
      *

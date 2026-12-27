@@ -8,7 +8,6 @@ import com.academicplanner.repository.UndoManager;
 import com.academicplanner.service.ValidationException;
 import com.academicplanner.service.ValidationService;
 import com.academicplanner.util.IdGenerator;
-
 import java.util.LinkedList;
 import java.util.List;
 
@@ -27,11 +26,11 @@ public class StudyTaskController {
     private AppListener listener;
 
     public StudyTaskController(StudyTaskRepository tasks,
-                               CourseworkRepository courseworks,
-                               UndoManager undoManager,
-                               ValidationService validation,
-                               SessionContext session,
-                               Runnable saveAll) {
+            CourseworkRepository courseworks,
+            UndoManager undoManager,
+            ValidationService validation,
+            SessionContext session,
+            Runnable saveAll) {
         this.tasks = tasks;
         this.courseworks = courseworks;
         this.undoManager = undoManager;
@@ -47,7 +46,8 @@ public class StudyTaskController {
     /**
      * Adds a task to an existing piece of coursework.
      *
-     * @throws ValidationException when the coursework reference is missing or the title is empty
+     * @throws ValidationException when the coursework reference is missing or
+     * the title is empty
      */
     public void add(String courseworkId, String title) throws ValidationException {
         session.requireAuthenticated();
@@ -60,24 +60,25 @@ public class StudyTaskController {
         validation.validateTask(title);
         StudyTask created = new StudyTask(nextUniqueId(), courseworkId, currentOwnerId(), title.trim(), false);
         tasks.add(created);
-
-        undoManager.push(new UndoAction("Add task \"" + created.getTitle() + "\"",
-                () -> {
-                    tasks.delete(created.getId());
-                    changed("Undid adding task");
-                },
-                () -> {
-                    tasks.add(created);
-                    changed("Redid adding task");
-                }));
-
-        changed("Added study task");
+        persistWithRollback(() -> tasks.delete(created.getId()),
+                new UndoAction("Add task \"" + created.getTitle() + "\"",
+                        () -> {
+                            int pos = tasks.indexOf(created.getId());
+                            tasks.delete(created.getId());
+                            return persistWithRollback(() -> tasks.add(pos, created), "Undid adding task");
+                        },
+                        () -> {
+                            tasks.add(created);
+                            return persistWithRollback(() -> tasks.delete(created.getId()), "Redid adding task");
+                        }),
+                "Added study task");
     }
 
     /**
      * Renames an existing study task owned by the current user.
      *
-     * @throws ValidationException when the title is blank or exceeds 100 characters
+     * @throws ValidationException when the title is blank or exceeds 100
+     * characters
      */
     public void update(String taskId, String newTitle) throws ValidationException {
         session.requireAuthenticated();
@@ -89,24 +90,11 @@ public class StudyTaskController {
         String before = task.getTitle();
         String after = newTitle.trim();
         task.setTitle(after);
-
-        undoManager.push(new UndoAction("Edit task \"" + before + "\"",
-                () -> {
-                    StudyTask current = tasks.findById(taskId);
-                    if (current != null) {
-                        current.setTitle(before);
-                    }
-                    changed("Task edit reverted");
-                },
-                () -> {
-                    StudyTask current = tasks.findById(taskId);
-                    if (current != null) {
-                        current.setTitle(after);
-                    }
-                    changed("Task edit reapplied");
-                }));
-
-        changed("Updated study task");
+        persistWithRollback(() -> task.setTitle(before),
+                new UndoAction("Edit task \"" + before + "\"",
+                        () -> applyTaskTitleWithRollback(taskId, before, after, "Task edit reverted"),
+                        () -> applyTaskTitleWithRollback(taskId, after, before, "Task edit reapplied")),
+                "Updated study task");
     }
 
     public void toggle(String taskId) {
@@ -117,24 +105,11 @@ public class StudyTaskController {
         }
         boolean before = task.isDone();
         task.setDone(!before);
-
-        undoManager.push(new UndoAction("Toggle task \"" + task.getTitle() + "\"",
-                () -> {
-                    StudyTask current = tasks.findById(taskId);
-                    if (current != null) {
-                        current.setDone(before);
-                    }
-                    changed("Task reverted");
-                },
-                () -> {
-                    StudyTask current = tasks.findById(taskId);
-                    if (current != null) {
-                        current.setDone(!before);
-                    }
-                    changed("Task reapplied");
-                }));
-
-        changed(task.isDone() ? "Task completed" : "Task reopened");
+        persistWithRollback(() -> task.setDone(before),
+                new UndoAction("Toggle task \"" + task.getTitle() + "\"",
+                        () -> applyTaskDoneWithRollback(taskId, before, !before, "Task reverted"),
+                        () -> applyTaskDoneWithRollback(taskId, !before, before, "Task reapplied")),
+                task.isDone() ? "Task completed" : "Task reopened");
     }
 
     public void delete(String taskId) {
@@ -145,18 +120,18 @@ public class StudyTaskController {
         }
         int position = tasks.indexOf(taskId);
         tasks.delete(taskId);
-
-        undoManager.push(new UndoAction("Delete task \"" + removed.getTitle() + "\"",
-                () -> {
-                    tasks.add(position, removed);
-                    changed("Restored task");
-                },
-                () -> {
-                    tasks.delete(taskId);
-                    changed("Deleted task again");
-                }));
-
-        changed("Deleted study task");
+        persistWithRollback(() -> tasks.add(position, removed),
+                new UndoAction("Delete task \"" + removed.getTitle() + "\"",
+                        () -> {
+                            tasks.add(position, removed);
+                            return persistWithRollback(() -> tasks.delete(taskId), "Restored task");
+                        },
+                        () -> {
+                            int posBeforeRedo = tasks.indexOf(taskId);
+                            tasks.delete(taskId);
+                            return persistWithRollback(() -> tasks.add(posBeforeRedo, removed), "Deleted task again");
+                        }),
+                "Deleted study task");
     }
 
     public List<StudyTask> listFor(String courseworkId) {
@@ -192,7 +167,10 @@ public class StudyTaskController {
         return tasks;
     }
 
-    /** Draws ids until one is unused, so a random collision cannot overwrite a task. */
+    /**
+     * Draws ids until one is unused, so a random collision cannot overwrite a
+     * task.
+     */
     private String nextUniqueId() {
         String id = IdGenerator.nextId();
         while (tasks.findById(id) != null) {
@@ -201,20 +179,38 @@ public class StudyTaskController {
         return id;
     }
 
-    private void changed(String message) {
-        try {
-            saveAll.run();
-        } catch (RuntimeException ex) {
-            notifyError("Could not save your data: " + ex.getMessage());
+    private boolean applyTaskTitleWithRollback(String taskId, String target, String fallback, String message) {
+        StudyTask current = tasks.findById(taskId);
+        if (current != null) {
+            current.setTitle(target);
         }
-        if (listener != null) {
-            listener.dataChanged(message);
-        }
+        return persistWithRollback(() -> {
+            StudyTask revert = tasks.findById(taskId);
+            if (revert != null) {
+                revert.setTitle(fallback);
+            }
+        }, message);
     }
 
-    private void notifyError(String message) {
-        if (listener != null) {
-            listener.error(message);
+    private boolean applyTaskDoneWithRollback(String taskId, boolean target, boolean fallback, String message) {
+        StudyTask current = tasks.findById(taskId);
+        if (current != null) {
+            current.setDone(target);
         }
+        return persistWithRollback(() -> {
+            StudyTask revert = tasks.findById(taskId);
+            if (revert != null) {
+                revert.setDone(fallback);
+            }
+        }, message);
+    }
+
+    private boolean persistWithRollback(Runnable rollback, String message) {
+        return ControllerSupport.persistAndNotify(saveAll, rollback, listener, message);
+    }
+
+    private boolean persistWithRollback(Runnable rollback, UndoAction action, String message) {
+        return ControllerSupport.persistAndNotify(
+                saveAll, rollback, () -> undoManager.push(action), listener, message);
     }
 }

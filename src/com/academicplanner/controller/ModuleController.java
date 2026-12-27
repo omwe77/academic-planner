@@ -64,18 +64,20 @@ public class ModuleController {
 
         Module created = new Module(code.trim().toUpperCase(), name.trim(), Integer.parseInt(creditsText.trim()));
         modules.add(created);
-
-        undoManager.push(new UndoAction("Add module " + created.getCode(),
-                () -> {
-                    modules.delete(created.getCode());
-                    changed("Undid adding module " + created.getCode());
-                },
-                () -> {
-                    modules.add(created);
-                    changed("Redid adding module " + created.getCode());
-                }));
-
-        changed("Added module " + created.getCode());
+        persistWithRollback(() -> modules.delete(created.getCode()),
+                new UndoAction("Add module " + created.getCode(),
+                        () -> {
+                            int pos = modules.indexOf(created.getCode());
+                            modules.delete(created.getCode());
+                            return persistWithRollback(() -> modules.add(pos, created),
+                                    "Undid adding module " + created.getCode());
+                        },
+                        () -> {
+                            modules.add(created);
+                            return persistWithRollback(() -> modules.delete(created.getCode()),
+                                    "Redid adding module " + created.getCode());
+                        }),
+                "Added module " + created.getCode());
     }
 
     /** @throws ValidationException when the edit is invalid or the code is already used */
@@ -88,7 +90,7 @@ public class ModuleController {
         }
         validation.validateModule(code, name, creditsText, modules, originalCode);
 
-        Module before = new Module(existing.getCode(), existing.getName(), existing.getCredits());
+        Module before = copyModule(existing);
         String newCode = code.trim().toUpperCase();
         existing.setCode(newCode);
         existing.setName(name.trim());
@@ -97,24 +99,12 @@ public class ModuleController {
             cascadeModuleCode(before.getCode(), newCode);
         }
 
-        Module after = new Module(existing.getCode(), existing.getName(), existing.getCredits());
-        undoManager.push(new UndoAction("Edit module " + before.getCode(),
-                () -> {
-                    modules.update(after.getCode(), before);
-                    if (!before.getCode().equalsIgnoreCase(after.getCode())) {
-                        cascadeModuleCode(after.getCode(), before.getCode());
-                    }
-                    changed("Undid edit of module " + before.getCode());
-                },
-                () -> {
-                    modules.update(before.getCode(), after);
-                    if (!before.getCode().equalsIgnoreCase(after.getCode())) {
-                        cascadeModuleCode(before.getCode(), after.getCode());
-                    }
-                    changed("Redid edit of module " + after.getCode());
-                }));
-
-        changed("Updated module " + after.getCode());
+        Module after = copyModule(existing);
+        persistWithRollback(() -> applyModuleState(after, before),
+                new UndoAction("Edit module " + before.getCode(),
+                        () -> applyModuleEditWithRollback(after, before, "Undid edit of module " + before.getCode()),
+                        () -> applyModuleEditWithRollback(before, after, "Redid edit of module " + after.getCode())),
+                "Updated module " + after.getCode());
     }
 
     private void cascadeModuleCode(String oldCode, String newCode) {
@@ -156,22 +146,25 @@ public class ModuleController {
             notifyError("Cannot delete module " + code + " while examination schedules reference it.");
             return;
         }
+        int position = modules.indexOf(code);
         Module removed = modules.delete(code);
         if (removed == null) {
             return;
         }
-
-        undoManager.push(new UndoAction("Delete module " + removed.getCode(),
-                () -> {
-                    modules.add(removed);
-                    changed("Restored module " + removed.getCode());
-                },
-                () -> {
-                    modules.delete(removed.getCode());
-                    changed("Deleted module " + removed.getCode() + " again");
-                }));
-
-        changed("Deleted module " + removed.getCode());
+        persistWithRollback(() -> modules.add(position, removed),
+                new UndoAction("Delete module " + removed.getCode(),
+                        () -> {
+                            modules.add(position, removed);
+                            return persistWithRollback(() -> modules.delete(removed.getCode()),
+                                    "Restored module " + removed.getCode());
+                        },
+                        () -> {
+                            int posBeforeRedo = modules.indexOf(removed.getCode());
+                            modules.delete(removed.getCode());
+                            return persistWithRollback(() -> modules.add(posBeforeRedo, removed),
+                                    "Deleted module " + removed.getCode() + " again");
+                        }),
+                "Deleted module " + removed.getCode());
     }
 
     private int countFor(String code) {
@@ -188,15 +181,29 @@ public class ModuleController {
         return modules;
     }
 
-    private void changed(String message) {
-        try {
-            saveAll.run();
-        } catch (RuntimeException ex) {
-            notifyError("Could not save your data: " + ex.getMessage());
+    private static Module copyModule(Module m) {
+        return new Module(m.getCode(), m.getName(), m.getCredits());
+    }
+
+    private void applyModuleState(Module from, Module to) {
+        modules.update(from.getCode(), copyModule(to));
+        if (!from.getCode().equalsIgnoreCase(to.getCode())) {
+            cascadeModuleCode(from.getCode(), to.getCode());
         }
-        if (listener != null) {
-            listener.dataChanged(message);
-        }
+    }
+
+    private boolean applyModuleEditWithRollback(Module from, Module to, String message) {
+        applyModuleState(from, to);
+        return persistWithRollback(() -> applyModuleState(to, from), message);
+    }
+
+    private boolean persistWithRollback(Runnable rollback, String message) {
+        return ControllerSupport.persistAndNotify(saveAll, rollback, listener, message);
+    }
+
+    private boolean persistWithRollback(Runnable rollback, UndoAction action, String message) {
+        return ControllerSupport.persistAndNotify(
+                saveAll, rollback, () -> undoManager.push(action), listener, message);
     }
 
     private void notifyError(String message) {

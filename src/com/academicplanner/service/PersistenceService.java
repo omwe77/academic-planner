@@ -14,13 +14,41 @@ import com.academicplanner.repository.TeachingScheduleRepository;
 import com.academicplanner.repository.UserRepository;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 // Loads and saves app data to ~/.academicplanner/data.csv (outside the repo).
 public class PersistenceService {
 
+    public enum MigrationStatus {
+        NONE,
+        MIGRATED,
+        CONFLICT_BOTH_EXIST,
+        LEGACY_CORRUPT
+    }
+
+    public static final class MigrationResult {
+        public final MigrationStatus status;
+        public final Path legacyFile;
+        public final Path targetFile;
+        public final String message;
+
+        public MigrationResult(MigrationStatus status, Path legacyFile, Path targetFile, String message) {
+            this.status = status;
+            this.legacyFile = legacyFile;
+            this.targetFile = targetFile;
+            this.message = message;
+        }
+    }
+
+    private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
     private final CsvStore store;
+    private boolean loadFailed;
 
     public PersistenceService() {
         this(defaultDataFile());
@@ -39,8 +67,67 @@ public class PersistenceService {
         return defaultDataDirectory().resolve("data.csv");
     }
 
+    public static Path defaultLegacyDataFile() {
+        return Paths.get(System.getProperty("user.home"), ".campusflow", "data.csv");
+    }
+
     public Path getDataFile() {
         return store.getDataFile();
+    }
+
+    public boolean isLoadFailed() {
+        return loadFailed;
+    }
+
+    /**
+     * Safely migrates a legacy data file to the new location without removing
+     * the original or overwriting an existing new file.
+     */
+    public static MigrationResult migrateLegacyIfNeeded(Path legacyFile, Path newFile) {
+        boolean legacyExists = legacyFile != null && Files.exists(legacyFile);
+        boolean newExists = newFile != null && Files.exists(newFile);
+
+        if (!legacyExists) {
+            return new MigrationResult(MigrationStatus.NONE, legacyFile, newFile,
+                    "No legacy data file found.");
+        }
+        if (newExists) {
+            return new MigrationResult(MigrationStatus.CONFLICT_BOTH_EXIST, legacyFile, newFile,
+                    "Both legacy (" + legacyFile + ") and current (" + newFile
+                            + ") data files exist. Neither file was overwritten or merged.");
+        }
+        try {
+            // Validate every supported record before copying
+            new CsvStore(legacyFile).load();
+            Path parent = newFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.copy(legacyFile, newFile, StandardCopyOption.COPY_ATTRIBUTES);
+            // Re-verify copied target loads cleanly
+            new CsvStore(newFile).load();
+            return new MigrationResult(MigrationStatus.MIGRATED, legacyFile, newFile,
+                    "Migrated legacy data from " + legacyFile + " to " + newFile
+                            + ". Original file preserved.");
+        } catch (IOException ex) {
+            return new MigrationResult(MigrationStatus.LEGACY_CORRUPT, legacyFile, newFile,
+                    "Legacy data file could not be migrated because it is unreadable or corrupt: "
+                            + ex.getMessage());
+        }
+    }
+
+    /**
+     * Creates a timestamped recovery copy of a corrupt data file without
+     * modifying or overwriting the original.
+     */
+    public static Path backupCorruptFile(Path file) throws IOException {
+        if (file == null || !Files.exists(file)) {
+            return null;
+        }
+        String name = file.getFileName().toString() + ".corrupt-" + LocalDateTime.now().format(BACKUP_TS) + ".bak";
+        Path backup = file.resolveSibling(name);
+        Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+        return backup;
     }
 
     /**
@@ -68,9 +155,17 @@ public class PersistenceService {
                          CourseworkProgressRepository progress) throws IOException {
         if (!store.exists()) {
             seed(modules, courseworks, tasks, schedules, exams);
+            loadFailed = false;
             return;
         }
-        CsvStore.Snapshot snapshot = store.load();
+        CsvStore.Snapshot snapshot;
+        try {
+            snapshot = store.load();
+        } catch (IOException ex) {
+            loadFailed = true;
+            throw ex;
+        }
+        loadFailed = false;
         modules.replaceAll(snapshot.getModules());
         courseworks.replaceAll(snapshot.getCourseworks());
         tasks.replaceAll(snapshot.getTasks());
@@ -96,6 +191,7 @@ public class PersistenceService {
     public void save(ModuleRepository modules,
                      CourseworkRepository courseworks,
                      StudyTaskRepository tasks) throws IOException {
+        requireWritable();
         store.save(modules.getAll(), courseworks.getAll(), tasks.getAll());
     }
 
@@ -106,8 +202,16 @@ public class PersistenceService {
                      TeachingScheduleRepository schedules,
                      ExamScheduleRepository exams,
                      CourseworkProgressRepository progress) throws IOException {
+        requireWritable();
         store.save(modules.getAll(), courseworks.getAll(), tasks.getAll(),
                 users.getAll(), schedules.getAll(), exams.getAll(), progress.getAll());
+    }
+
+    private void requireWritable() throws IOException {
+        if (loadFailed) {
+            throw new IOException("Saving is blocked because the existing data file "
+                    + store.getDataFile() + " failed to load. Recover or move the file first.");
+        }
     }
 
     /** Builds the first-run data set, including modules, schedules, exams, and study tasks. */

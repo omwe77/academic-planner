@@ -24,6 +24,15 @@ public class UserRepository {
         users.add(user);
     }
 
+    public User delete(String id) {
+        for (int i = 0; i < users.size(); i++) {
+            if (users.get(i).getId().equals(id)) {
+                return users.remove(i);
+            }
+        }
+        return null;
+    }
+
     public User findByUsername(String username) {
         if (username == null) {
             return null;

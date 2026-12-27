@@ -1,7 +1,6 @@
 package com.academicplanner.repository;
 
 import com.academicplanner.model.UndoAction;
-
 import java.util.Stack;
 
 // LIFO undo/redo history using two Stacks. New actions clear the redo stack.
@@ -38,7 +37,7 @@ public class UndoManager {
     }
 
     /**
-     * Reverses the most recent action.
+     * Reverses the most recent action without changing stacks if execution fails.
      *
      * @return true when something was undone
      */
@@ -46,14 +45,17 @@ public class UndoManager {
         if (undoStack.isEmpty()) {
             return false;
         }
-        UndoAction action = undoStack.pop();
-        action.undo();
+        UndoAction action = undoStack.peek();
+        if (!action.executeUndo()) {
+            return false;
+        }
+        undoStack.pop();
         redoStack.push(action);
         return true;
     }
 
     /**
-     * Re-applies the most recently undone action.
+     * Re-applies the most recently undone action without changing stacks if execution fails.
      *
      * @return true when something was redone
      */
@@ -61,8 +63,11 @@ public class UndoManager {
         if (redoStack.isEmpty()) {
             return false;
         }
-        UndoAction action = redoStack.pop();
-        action.redo();
+        UndoAction action = redoStack.peek();
+        if (!action.executeRedo()) {
+            return false;
+        }
+        redoStack.pop();
         undoStack.push(action);
         return true;
     }

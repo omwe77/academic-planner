@@ -22,6 +22,23 @@ public class ExamScheduleRepository {
         exams.add(exam);
     }
 
+    public void add(int index, ExamSchedule exam) {
+        if (exam == null) {
+            throw new IllegalArgumentException("Exam schedule must not be null.");
+        }
+        int pos = Math.max(0, Math.min(index, exams.size()));
+        exams.add(pos, exam);
+    }
+
+    public int indexOf(String id) {
+        for (int i = 0; i < exams.size(); i++) {
+            if (exams.get(i).getId().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public boolean update(ExamSchedule updated) {
         for (int i = 0; i < exams.size(); i++) {
             if (exams.get(i).getId().equals(updated.getId())) {

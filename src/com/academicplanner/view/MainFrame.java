@@ -275,8 +275,14 @@ public class MainFrame extends JFrame implements AppListener {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
-        undoButton.addActionListener(e -> context.getCourseworkController().undo());
-        redoButton.addActionListener(e -> context.getCourseworkController().redo());
+        undoButton.addActionListener(e -> {
+            context.getCourseworkController().undo();
+            updateUndoRedoButtons();
+        });
+        redoButton.addActionListener(e -> {
+            context.getCourseworkController().redo();
+            updateUndoRedoButtons();
+        });
         actions.add(undoButton);
         actions.add(redoButton);
         bar.add(actions, BorderLayout.EAST);
@@ -359,6 +365,10 @@ public class MainFrame extends JFrame implements AppListener {
         for (Refreshable screen : screens.values()) {
             screen.refresh();
         }
+        updateUndoRedoButtons();
+    }
+
+    private void updateUndoRedoButtons() {
         undoButton.setEnabled(context.getUndoManager().canUndo());
         redoButton.setEnabled(context.getUndoManager().canRedo());
         String undo = context.getUndoManager().peekUndoDescription();

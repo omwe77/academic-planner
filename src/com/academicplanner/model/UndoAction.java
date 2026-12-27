@@ -1,5 +1,7 @@
 package com.academicplanner.model;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * One reversible user operation.
  *
@@ -9,10 +11,22 @@ package com.academicplanner.model;
 public final class UndoAction {
 
     private final String description;
-    private final Runnable undo;
-    private final Runnable redo;
+    private final BooleanSupplier undo;
+    private final BooleanSupplier redo;
 
     public UndoAction(String description, Runnable undo, Runnable redo) {
+        this(description,
+                () -> {
+                    undo.run();
+                    return true;
+                },
+                () -> {
+                    redo.run();
+                    return true;
+                });
+    }
+
+    public UndoAction(String description, BooleanSupplier undo, BooleanSupplier redo) {
         this.description = description;
         this.undo = undo;
         this.redo = redo;
@@ -22,12 +36,22 @@ public final class UndoAction {
         return description;
     }
 
+    /** Executes undo and returns {@code false} if persistence failed and was reverted. */
+    public boolean executeUndo() {
+        return undo.getAsBoolean();
+    }
+
+    /** Executes redo and returns {@code false} if persistence failed and was reverted. */
+    public boolean executeRedo() {
+        return redo.getAsBoolean();
+    }
+
     public void undo() {
-        undo.run();
+        executeUndo();
     }
 
     public void redo() {
-        redo.run();
+        executeRedo();
     }
 
     @Override

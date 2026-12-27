@@ -24,19 +24,19 @@ public enum Status {
     }
 
     /**
-     * Parses a stored label back into a constant.
+     * Parses a stored label strictly into a constant.
      *
-     * @param text stored value (case-insensitive)
-     * @return the matching constant, or {@link #NOT_STARTED} when unrecognised
+     * @throws IllegalArgumentException when the value is null or unrecognised
      */
     public static Status fromString(String text) {
         if (text != null) {
+            String trimmed = text.trim();
             for (Status s : values()) {
-                if (s.name().equalsIgnoreCase(text.trim()) || s.label.equalsIgnoreCase(text.trim())) {
+                if (s.name().equalsIgnoreCase(trimmed) || s.label.equalsIgnoreCase(trimmed)) {
                     return s;
                 }
             }
         }
-        return NOT_STARTED;
+        throw new IllegalArgumentException("invalid status value \"" + text + "\"");
     }
 }

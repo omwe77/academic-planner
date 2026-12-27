@@ -42,6 +42,38 @@ public class CourseworkProgressRepository {
         }
     }
 
+    public List<CourseworkProgress> listForCoursework(String courseworkId) {
+        List<CourseworkProgress> matches = new ArrayList<>();
+        if (courseworkId == null) {
+            return matches;
+        }
+        for (CourseworkProgress p : records) {
+            if (courseworkId.equals(p.getCourseworkId())) {
+                matches.add(new CourseworkProgress(
+                        p.getCourseworkId(), p.getStudentId(), p.getStatus(), p.getUpdatedAt()));
+            }
+        }
+        return matches;
+    }
+
+    public void restoreAll(List<CourseworkProgress> snapshots) {
+        if (snapshots == null) {
+            return;
+        }
+        for (CourseworkProgress snap : snapshots) {
+            CourseworkProgress existing = find(snap.getCourseworkId(), snap.getStudentId());
+            if (existing != null) {
+                records.remove(existing);
+            }
+            records.add(new CourseworkProgress(
+                    snap.getCourseworkId(), snap.getStudentId(), snap.getStatus(), snap.getUpdatedAt()));
+        }
+    }
+
+    public void deleteEntry(String courseworkId, String studentId) {
+        records.removeIf(p -> p.getCourseworkId().equals(courseworkId) && p.getStudentId().equals(studentId));
+    }
+
     public void deleteForCoursework(String courseworkId) {
         records.removeIf(p -> p.getCourseworkId().equals(courseworkId));
     }

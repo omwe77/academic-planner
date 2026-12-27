@@ -87,13 +87,7 @@ public class AuthPanel extends JPanel {
 
         choices.add(roleChoicePanel("Teacher / Admin",
                 "Manage modules, timetables, coursework definitions, and exam schedules.",
-                true, () -> {
-                    if (context.getAuthService().hasAdminAccount()) {
-                        cards.show(container, CARD_ADMIN_LOGIN);
-                    } else {
-                        cards.show(container, CARD_ADMIN_SETUP);
-                    }
-                }));
+                true, () -> cards.show(container, CARD_ADMIN_LOGIN)));
         choices.add(roleChoicePanel("Student",
                 "View timetable and exams, track coursework status, and manage study tasks.",
                 false, () -> cards.show(container, CARD_STUDENT_LOGIN)));
@@ -148,6 +142,11 @@ public class AuthPanel extends JPanel {
             error.setText(" ");
             showRoleSelection();
         });
+        JButton register = Theme.secondaryButton("Register");
+        register.addActionListener(e -> {
+            error.setText(" ");
+            cards.show(container, CARD_ADMIN_SETUP);
+        });
         JButton signIn = Theme.primaryButton("Sign in");
         java.awt.event.ActionListener doLogin = e -> {
             try {
@@ -168,6 +167,7 @@ public class AuthPanel extends JPanel {
             error.setText(" ");
         });
         actions.add(back);
+        actions.add(register);
         actions.add(signIn);
         card.add(actions, BorderLayout.SOUTH);
         return card;
@@ -177,8 +177,8 @@ public class AuthPanel extends JPanel {
         JPanel card = sizedCard(460);
         card.setLayout(new BorderLayout(0, 12));
 
-        card.add(header("Initial Administrator Setup",
-                "Create the local Teacher / Admin account. Public admin registration is disabled afterwards."),
+        card.add(header("Teacher / Admin Registration",
+                "Create a Teacher / Admin account to manage modules, coursework, and exams."),
                 BorderLayout.NORTH);
 
         JTextField userField = new JTextField(20);
@@ -194,19 +194,18 @@ public class AuthPanel extends JPanel {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
-        JButton back = Theme.secondaryButton("Back");
+        JButton back = Theme.secondaryButton("Back to sign in");
         back.addActionListener(e -> {
             error.setText(" ");
-            showRoleSelection();
+            cards.show(container, CARD_ADMIN_LOGIN);
         });
         JButton create = Theme.primaryButton("Create admin account");
         java.awt.event.ActionListener doSetup = e -> {
             try {
-                User admin = context.getAuthService().setupInitialAdmin(
+                User admin = context.getAuthService().registerAdmin(
                         userField.getText(), nameField.getText(),
-                        passField.getPassword(), confirmField.getPassword());
-                context.getSessionContext().setCurrentUser(admin);
-                context.saveAll();
+                        passField.getPassword(), confirmField.getPassword(),
+                        context::saveAll);
                 passField.setText("");
                 confirmField.setText("");
                 error.setText(" ");
@@ -316,9 +315,8 @@ public class AuthPanel extends JPanel {
             try {
                 User student = context.getAuthService().registerStudent(
                         userField.getText(), nameField.getText(),
-                        passField.getPassword(), confirmField.getPassword());
-                context.getSessionContext().setCurrentUser(student);
-                context.saveAll();
+                        passField.getPassword(), confirmField.getPassword(),
+                        context::saveAll);
                 passField.setText("");
                 confirmField.setText("");
                 error.setText(" ");

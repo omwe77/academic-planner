@@ -14,15 +14,14 @@ import com.academicplanner.service.SearchSortService;
 import com.academicplanner.service.ValidationException;
 import com.academicplanner.service.ValidationService;
 import com.academicplanner.util.IdGenerator;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Coordinates coursework CRUD: validate, mutate the model, record an undo action,
- * persist, then tell the view to refresh.
+ * Coordinates coursework CRUD: validate, mutate the model, record an undo
+ * action, persist, then tell the view to refresh.
  */
 public class CourseworkController {
 
@@ -39,14 +38,14 @@ public class CourseworkController {
     private AppListener listener;
 
     public CourseworkController(CourseworkRepository courseworks,
-                                ModuleRepository modules,
-                                StudyTaskRepository tasks,
-                                CourseworkProgressRepository progressRepository,
-                                UndoManager undoManager,
-                                ValidationService validation,
-                                PersistenceService persistence,
-                                SessionContext session,
-                                Runnable saveAll) {
+            ModuleRepository modules,
+            StudyTaskRepository tasks,
+            CourseworkProgressRepository progressRepository,
+            UndoManager undoManager,
+            ValidationService validation,
+            PersistenceService persistence,
+            SessionContext session,
+            Runnable saveAll) {
         this.courseworks = courseworks;
         this.modules = modules;
         this.tasks = tasks;
@@ -68,10 +67,10 @@ public class CourseworkController {
      * @throws ValidationException when a field is invalid
      */
     public Coursework add(String title,
-                          String description,
-                          String moduleCode,
-                          String dueDateText,
-                          String hoursText) throws ValidationException {
+            String description,
+            String moduleCode,
+            String dueDateText,
+            String hoursText) throws ValidationException {
         return add(title, description, moduleCode, dueDateText, hoursText,
                 com.academicplanner.model.Priority.MEDIUM, Status.NOT_STARTED);
     }
@@ -82,18 +81,18 @@ public class CourseworkController {
      * @throws ValidationException when a field is invalid
      */
     public Coursework add(String title,
-                          String description,
-                          String moduleCode,
-                          String dueDateText,
-                          String hoursText,
-                          com.academicplanner.model.Priority priority,
-                          Status status) throws ValidationException {
+            String description,
+            String moduleCode,
+            String dueDateText,
+            String hoursText,
+            com.academicplanner.model.Priority priority,
+            Status status) throws ValidationException {
         session.requireAdmin();
-        ValidationService.CourseworkInput input =
-                validation.validateCoursework(title, description, moduleCode, dueDateText, hoursText, modules);
+        ValidationService.CourseworkInput input
+                = validation.validateCoursework(title, description, moduleCode, dueDateText, hoursText, modules);
 
-        com.academicplanner.model.Priority chosenPriority =
-                priority == null ? com.academicplanner.model.Priority.MEDIUM : priority;
+        com.academicplanner.model.Priority chosenPriority
+                = priority == null ? com.academicplanner.model.Priority.MEDIUM : priority;
         Status chosenStatus = status == null ? Status.NOT_STARTED : status;
 
         Coursework created = new Coursework(IdGenerator.nextId(),
@@ -106,19 +105,33 @@ public class CourseworkController {
                 chosenStatus,
                 LocalDateTime.now());
 
+        List<Coursework> recentBefore = courseworks.snapshotRecentQueue();
         courseworks.add(created);
-        undoManager.push(new UndoAction("Add \"" + created.getTitle() + "\"",
-                () -> {
+        boolean saved = persistWithRollback(() -> {
                     courseworks.delete(created.getId());
-                    changed("Undid adding \"" + created.getTitle() + "\"");
+                    courseworks.restoreQueue(recentBefore);
                 },
-                () -> {
-                    courseworks.add(created);
-                    changed("Redid adding \"" + created.getTitle() + "\"");
-                }));
+                new UndoAction("Add \"" + created.getTitle() + "\"",
+                        () -> {
+                            int posBeforeUndo = courseworks.indexOf(created.getId());
+                            List<Coursework> recentAfter = courseworks.snapshotRecentQueue();
+                            courseworks.delete(created.getId());
+                            courseworks.restoreQueue(recentBefore);
+                            return persistWithRollback(
+                                    () -> courseworks.restore(created, posBeforeUndo, recentAfter),
+                                    "Undid adding \"" + created.getTitle() + "\"");
+                        },
+                        () -> {
+                            List<Coursework> recentBeforeRedo = courseworks.snapshotRecentQueue();
+                            courseworks.add(created);
+                            return persistWithRollback(() -> {
+                                courseworks.delete(created.getId());
+                                courseworks.restoreQueue(recentBeforeRedo);
+                            }, "Redid adding \"" + created.getTitle() + "\"");
+                        }),
+                "Added \"" + created.getTitle() + "\"");
 
-        changed("Added \"" + created.getTitle() + "\"");
-        return created;
+        return saved ? created : null;
     }
 
     /**
@@ -127,21 +140,21 @@ public class CourseworkController {
      * @throws ValidationException when a field is invalid
      */
     public void update(String id,
-                       String title,
-                       String description,
-                       String moduleCode,
-                       String dueDateText,
-                       String hoursText,
-                       com.academicplanner.model.Priority priority,
-                       Status status) throws ValidationException {
+            String title,
+            String description,
+            String moduleCode,
+            String dueDateText,
+            String hoursText,
+            com.academicplanner.model.Priority priority,
+            Status status) throws ValidationException {
         session.requireAdmin();
         Coursework existing = courseworks.findById(id);
         if (existing == null) {
             throw new ValidationException("That coursework record no longer exists.");
         }
 
-        ValidationService.CourseworkInput input =
-                validation.validateCoursework(title, description, moduleCode, dueDateText, hoursText, modules);
+        ValidationService.CourseworkInput input
+                = validation.validateCoursework(title, description, moduleCode, dueDateText, hoursText, modules);
 
         Coursework before = existing.copy();
 
@@ -154,24 +167,32 @@ public class CourseworkController {
         existing.setStatus(status);
 
         Coursework after = existing.copy();
-        undoManager.push(new UndoAction("Edit \"" + before.getTitle() + "\"",
-                () -> restore(before, "Undid edit of \"" + before.getTitle() + "\""),
-                () -> restore(after, "Redid edit of \"" + after.getTitle() + "\"")));
-
-        changed("Updated \"" + after.getTitle() + "\"");
+        persistWithRollback(() -> courseworks.update(before.copy()),
+                new UndoAction("Edit \"" + before.getTitle() + "\"",
+                        () -> applySnapshotWithRollback(before, after, "Undid edit of \"" + before.getTitle() + "\""),
+                        () -> applySnapshotWithRollback(after, before, "Redid edit of \"" + after.getTitle() + "\"")),
+                "Updated \"" + after.getTitle() + "\"");
     }
 
-    /** Deletes a record and every study task that belongs to it. */
+    /**
+     * Deletes a record and every study task and progress entry that belongs to
+     * it.
+     */
     public void delete(String id) {
         session.requireAdmin();
+        int originalIndex = courseworks.indexOf(id);
+        List<Coursework> recentBefore = courseworks.snapshotRecentQueue();
         Coursework removed = courseworks.delete(id);
         if (removed == null) {
             return;
         }
+        // Snapshot student progress records before deleting so undo/rollback restores them exactly.
+        List<com.academicplanner.model.CourseworkProgress> progressSnapshot
+                = progressRepository.listForCoursework(id);
         progressRepository.deleteForCoursework(id);
 
         // Snapshot the tasks that cascade with this record, together with their list
-        // positions, so undo can put each one back exactly where it was.
+        // positions, so undo/rollback can put each one back exactly where it was.
         List<StudyTask> cascade = new ArrayList<>();
         List<Integer> positions = new ArrayList<>();
         List<StudyTask> ordered = tasks.getAll();
@@ -183,25 +204,45 @@ public class CourseworkController {
         }
         tasks.deleteFor(id);
 
-        undoManager.push(new UndoAction("Delete \"" + removed.getTitle() + "\"",
-                () -> {
-                    courseworks.add(removed);
-                    for (int i = 0; i < cascade.size(); i++) {
-                        tasks.add(positions.get(i), cascade.get(i).copy());
-                    }
-                    changed("Restored \"" + removed.getTitle() + "\"");
-                },
-                () -> {
-                    courseworks.delete(id);
-                    tasks.deleteFor(id);
-                    changed("Deleted \"" + removed.getTitle() + "\" again");
-                }));
-
+        Runnable restoreDeleted = () -> {
+            courseworks.restore(removed, originalIndex, recentBefore);
+            for (int i = 0; i < cascade.size(); i++) {
+                tasks.add(positions.get(i), cascade.get(i).copy());
+            }
+            progressRepository.restoreAll(progressSnapshot);
+        };
         String suffix = cascade.isEmpty() ? "" : " and " + cascade.size() + " study task(s)";
-        changed("Deleted \"" + removed.getTitle() + "\"" + suffix);
+        Runnable applyCascadeDelete = () -> {
+            courseworks.delete(id);
+            tasks.deleteFor(id);
+            progressRepository.deleteForCoursework(id);
+        };
+        persistWithRollback(restoreDeleted,
+                new UndoAction("Delete \"" + removed.getTitle() + "\"",
+                        () -> {
+                            restoreDeleted.run();
+                            return persistWithRollback(applyCascadeDelete,
+                                    "Restored \"" + removed.getTitle() + "\"");
+                        },
+                        () -> {
+                            int posBeforeRedo = courseworks.indexOf(id);
+                            List<Coursework> recentBeforeRedo = courseworks.snapshotRecentQueue();
+                            applyCascadeDelete.run();
+                            return persistWithRollback(() -> {
+                                courseworks.restore(removed, posBeforeRedo, recentBeforeRedo);
+                                for (int i = 0; i < cascade.size(); i++) {
+                                    tasks.add(positions.get(i), cascade.get(i).copy());
+                                }
+                                progressRepository.restoreAll(progressSnapshot);
+                            }, "Deleted \"" + removed.getTitle() + "\" again");
+                        }),
+                "Deleted \"" + removed.getTitle() + "\"" + suffix);
     }
 
-    /** Returns the status visible to the current user (student-personal or shared). */
+    /**
+     * Returns the status visible to the current user (student-personal or
+     * shared).
+     */
     public Status effectiveStatus(Coursework coursework) {
         if (coursework == null) {
             return Status.NOT_STARTED;
@@ -213,7 +254,10 @@ public class CourseworkController {
         return coursework.getStatus();
     }
 
-    /** Cycles status forward: personal progress for Student, shared status for Admin. */
+    /**
+     * Cycles status forward: personal progress for Student, shared status for
+     * Admin.
+     */
     public void advanceStatus(String id) {
         session.requireAuthenticated();
         Coursework existing = courseworks.findById(id);
@@ -223,40 +267,63 @@ public class CourseworkController {
         Status before = effectiveStatus(existing);
         Status next = before == Status.NOT_STARTED ? Status.IN_PROGRESS
                 : before == Status.IN_PROGRESS ? Status.SUBMITTED
-                : Status.NOT_STARTED;
+                        : Status.NOT_STARTED;
 
+        String statusMsg = "\"" + existing.getTitle() + "\" is now " + next.getLabel().toLowerCase();
         if (session.isStudent()) {
             String studentId = session.getCurrentUser().getId();
+            com.academicplanner.model.CourseworkProgress existingProg = progressRepository.find(id, studentId);
+            com.academicplanner.model.CourseworkProgress snap = existingProg == null ? null
+                    : new com.academicplanner.model.CourseworkProgress(
+                            existingProg.getCourseworkId(), existingProg.getStudentId(),
+                            existingProg.getStatus(), existingProg.getUpdatedAt());
             progressRepository.setStatus(id, studentId, next);
-            undoManager.push(new UndoAction("Progress of \"" + existing.getTitle() + "\"",
-                    () -> {
-                        progressRepository.setStatus(id, studentId, before);
-                        changed("Progress reverted");
-                    },
-                    () -> {
-                        progressRepository.setStatus(id, studentId, next);
-                        changed("Progress reapplied");
-                    }));
+            Runnable revertProg = () -> {
+                if (snap == null) {
+                    progressRepository.deleteEntry(id, studentId);
+                } else {
+                    progressRepository.restoreAll(java.util.Collections.singletonList(snap));
+                }
+            };
+            persistWithRollback(revertProg,
+                    new UndoAction("Progress of \"" + existing.getTitle() + "\"",
+                            () -> {
+                                com.academicplanner.model.CourseworkProgress cur = progressRepository.find(id, studentId);
+                                com.academicplanner.model.CourseworkProgress snapBeforeUndo = cur == null ? null
+                                        : new com.academicplanner.model.CourseworkProgress(
+                                                cur.getCourseworkId(), cur.getStudentId(), cur.getStatus(), cur.getUpdatedAt());
+                                revertProg.run();
+                                return persistWithRollback(() -> {
+                                    if (snapBeforeUndo == null) {
+                                        progressRepository.deleteEntry(id, studentId);
+                                    } else {
+                                        progressRepository.restoreAll(java.util.Collections.singletonList(snapBeforeUndo));
+                                    }
+                                }, "Progress reverted");
+                            },
+                            () -> {
+                                com.academicplanner.model.CourseworkProgress cur = progressRepository.find(id, studentId);
+                                com.academicplanner.model.CourseworkProgress snapBeforeRedo = cur == null ? null
+                                        : new com.academicplanner.model.CourseworkProgress(
+                                                cur.getCourseworkId(), cur.getStudentId(), cur.getStatus(), cur.getUpdatedAt());
+                                progressRepository.setStatus(id, studentId, next);
+                                return persistWithRollback(() -> {
+                                    if (snapBeforeRedo == null) {
+                                        progressRepository.deleteEntry(id, studentId);
+                                    } else {
+                                        progressRepository.restoreAll(java.util.Collections.singletonList(snapBeforeRedo));
+                                    }
+                                }, "Progress reapplied");
+                            }),
+                    statusMsg);
         } else {
             existing.setStatus(next);
-            undoManager.push(new UndoAction("Status of \"" + existing.getTitle() + "\"",
-                    () -> {
-                        Coursework current = courseworks.findById(id);
-                        if (current != null) {
-                            current.setStatus(before);
-                        }
-                        changed("Status reverted");
-                    },
-                    () -> {
-                        Coursework current = courseworks.findById(id);
-                        if (current != null) {
-                            current.setStatus(next);
-                        }
-                        changed("Status reapplied");
-                    }));
+            persistWithRollback(() -> existing.setStatus(before),
+                    new UndoAction("Status of \"" + existing.getTitle() + "\"",
+                            () -> applyStatusWithRollback(id, before, next, "Status reverted"),
+                            () -> applyStatusWithRollback(id, next, before, "Status reapplied")),
+                    statusMsg);
         }
-
-        changed("\"" + existing.getTitle() + "\" is now " + next.getLabel().toLowerCase());
     }
 
     public List<Coursework> sort(SearchSortService.SortField field, boolean ascending) {
@@ -279,47 +346,53 @@ public class CourseworkController {
         return courseworks;
     }
 
-    /** Undoes the last action recorded anywhere in the application. */
+    /**
+     * Undoes the last action recorded anywhere in the application.
+     */
     public void undo() {
-        if (!undoManager.undo()) {
+        if (!undoManager.canUndo()) {
             notifyError("Nothing to undo.");
             return;
         }
-        notifyChanged("Undone");
+        undoManager.undo();
     }
 
-    /** Redoes the last undone action. */
+    /**
+     * Redoes the last undone action.
+     */
     public void redo() {
-        if (!undoManager.redo()) {
+        if (!undoManager.canRedo()) {
             notifyError("Nothing to redo.");
             return;
         }
-        notifyChanged("Redone");
+        undoManager.redo();
     }
 
-    private void restore(Coursework snapshot, String message) {
-        courseworks.update(snapshot.copy());
-        changed(message);
+    private boolean applySnapshotWithRollback(Coursework targetState, Coursework fallbackState, String message) {
+        courseworks.update(targetState.copy());
+        return persistWithRollback(() -> courseworks.update(fallbackState.copy()), message);
     }
 
-    /** Saves, then notifies. A save failure is reported but the in-memory change stands. */
-    private void changed(String message) {
-        persist();
-        notifyChanged(message);
-    }
-
-    private void persist() {
-        try {
-            saveAll.run();
-        } catch (RuntimeException ex) {
-            notifyError("Could not save your data: " + ex.getMessage());
+    private boolean applyStatusWithRollback(String id, Status target, Status fallback, String message) {
+        Coursework current = courseworks.findById(id);
+        if (current != null) {
+            current.setStatus(target);
         }
+        return persistWithRollback(() -> {
+            Coursework revertTarget = courseworks.findById(id);
+            if (revertTarget != null) {
+                revertTarget.setStatus(fallback);
+            }
+        }, message);
     }
 
-    private void notifyChanged(String message) {
-        if (listener != null) {
-            listener.dataChanged(message);
-        }
+    private boolean persistWithRollback(Runnable rollback, String message) {
+        return ControllerSupport.persistAndNotify(saveAll, rollback, listener, message);
+    }
+
+    private boolean persistWithRollback(Runnable rollback, UndoAction action, String message) {
+        return ControllerSupport.persistAndNotify(
+                saveAll, rollback, () -> undoManager.push(action), listener, message);
     }
 
     private void notifyError(String message) {

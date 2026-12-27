@@ -46,10 +46,36 @@ public class AuthService {
                                   String displayName,
                                   char[] password,
                                   char[] confirmPassword) throws ValidationException {
+        return setupInitialAdmin(username, displayName, password, confirmPassword, null);
+    }
+
+    public User setupInitialAdmin(String username,
+                                  String displayName,
+                                  char[] password,
+                                  char[] confirmPassword,
+                                  Runnable saveAction) throws ValidationException {
         if (users.hasAdmin()) {
             throw new ValidationException("An administrator account is already configured.");
         }
-        return createUser(username, displayName, password, confirmPassword, Role.ADMIN);
+        return createUser(username, displayName, password, confirmPassword, Role.ADMIN, saveAction);
+    }
+
+    /**
+     * Registers a new ADMIN account. Role is fixed to {@link Role#ADMIN}.
+     */
+    public User registerAdmin(String username,
+                              String displayName,
+                              char[] password,
+                              char[] confirmPassword) throws ValidationException {
+        return registerAdmin(username, displayName, password, confirmPassword, null);
+    }
+
+    public User registerAdmin(String username,
+                              String displayName,
+                              char[] password,
+                              char[] confirmPassword,
+                              Runnable saveAction) throws ValidationException {
+        return createUser(username, displayName, password, confirmPassword, Role.ADMIN, saveAction);
     }
 
     /**
@@ -59,14 +85,23 @@ public class AuthService {
                                 String displayName,
                                 char[] password,
                                 char[] confirmPassword) throws ValidationException {
-        return createUser(username, displayName, password, confirmPassword, Role.STUDENT);
+        return registerStudent(username, displayName, password, confirmPassword, null);
+    }
+
+    public User registerStudent(String username,
+                                String displayName,
+                                char[] password,
+                                char[] confirmPassword,
+                                Runnable saveAction) throws ValidationException {
+        return createUser(username, displayName, password, confirmPassword, Role.STUDENT, saveAction);
     }
 
     private User createUser(String username,
                             String displayName,
                             char[] password,
                             char[] confirmPassword,
-                            Role role) throws ValidationException {
+                            Role role,
+                            Runnable saveAction) throws ValidationException {
         if (username == null || username.trim().isEmpty()) {
             throw new ValidationException("Username or Student ID is required.");
         }
@@ -98,6 +133,18 @@ public class AuthService {
         User created = new User(IdGenerator.nextId(), cleanUsername, displayName.trim(),
                 hash, salt, role, true);
         users.add(created);
+        if (saveAction != null) {
+            try {
+                saveAction.run();
+            } catch (RuntimeException ex) {
+                users.delete(created.getId());
+                session.logout();
+                Throwable cause = ex.getCause() instanceof java.io.IOException ? ex.getCause() : ex;
+                String detail = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+                throw new ValidationException("Could not save account to disk: " + detail);
+            }
+            session.setCurrentUser(created);
+        }
         return created;
     }
 

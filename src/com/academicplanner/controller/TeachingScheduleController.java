@@ -6,7 +6,6 @@ import com.academicplanner.repository.TeachingScheduleRepository;
 import com.academicplanner.service.ValidationException;
 import com.academicplanner.util.IdGenerator;
 
-import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
@@ -55,7 +54,10 @@ public class TeachingScheduleController {
         TeachingSchedule created = new TeachingSchedule(IdGenerator.nextId(),
                 v.moduleCode, v.className, day, v.start, v.end, v.room, v.teacherName);
         schedules.add(created);
-        persistAndNotify("Added timetable session for " + v.moduleCode);
+        if (!ControllerSupport.persistAndNotify(saveAll, () -> schedules.delete(created.getId()),
+                listener, "Added timetable session for " + v.moduleCode)) {
+            return null;
+        }
         return created;
     }
 
@@ -73,6 +75,7 @@ public class TeachingScheduleController {
             throw new ValidationException("That timetable session no longer exists.");
         }
         ValidatedSchedule v = validate(id, moduleCode, className, day, startText, endText, room, teacherName);
+        TeachingSchedule before = existing.copy();
         existing.setModuleCode(v.moduleCode);
         existing.setClassName(v.className);
         existing.setDayOfWeek(day);
@@ -80,14 +83,17 @@ public class TeachingScheduleController {
         existing.setEndTime(v.end);
         existing.setRoom(v.room);
         existing.setTeacherName(v.teacherName);
-        persistAndNotify("Updated timetable session for " + v.moduleCode);
+        ControllerSupport.persistAndNotify(saveAll, () -> schedules.update(before),
+                listener, "Updated timetable session for " + v.moduleCode);
     }
 
     public void delete(String id) {
         session.requireAdmin();
+        int position = schedules.indexOf(id);
         TeachingSchedule removed = schedules.delete(id);
         if (removed != null) {
-            persistAndNotify("Deleted timetable session for " + removed.getModuleCode());
+            ControllerSupport.persistAndNotify(saveAll, () -> schedules.add(position, removed),
+                    listener, "Deleted timetable session for " + removed.getModuleCode());
         }
     }
 
@@ -138,19 +144,6 @@ public class TeachingScheduleController {
             return LocalTime.parse(text.trim());
         } catch (DateTimeParseException ex) {
             throw new ValidationException(label + " must use 24-hour HH:mm format (for example 09:30).");
-        }
-    }
-
-    private void persistAndNotify(String message) {
-        try {
-            saveAll.run();
-        } catch (RuntimeException ex) {
-            if (ex.getCause() instanceof IOException && listener != null) {
-                listener.error("Could not save data: " + ex.getCause().getMessage());
-            }
-        }
-        if (listener != null) {
-            listener.dataChanged(message);
         }
     }
 

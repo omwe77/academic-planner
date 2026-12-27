@@ -26,19 +26,19 @@ public enum Priority {
     }
 
     /**
-     * Parses a stored label back into a constant.
+     * Parses a stored label strictly into a constant.
      *
-     * @param text stored value (case-insensitive)
-     * @return the matching constant, or {@link #MEDIUM} when unrecognised
+     * @throws IllegalArgumentException when the value is null or unrecognised
      */
     public static Priority fromString(String text) {
         if (text != null) {
+            String trimmed = text.trim();
             for (Priority p : values()) {
-                if (p.name().equalsIgnoreCase(text.trim()) || p.label.equalsIgnoreCase(text.trim())) {
+                if (p.name().equalsIgnoreCase(trimmed) || p.label.equalsIgnoreCase(trimmed)) {
                     return p;
                 }
             }
         }
-        return MEDIUM;
+        throw new IllegalArgumentException("invalid priority value \"" + text + "\"");
     }
 }
