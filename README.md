@@ -57,7 +57,7 @@ From the repository root:
 ```bash
 ant clean       # remove build/ and dist/
 ant compile     # compile src/ into build/classes
-ant test        # compile and run the 201-assertion test harness
+ant test        # compile and run the test harness in headless mode (202 assertions across 24 groups; 204 in desktop GUI mode)
 ant jar         # package dist/AcademicPlanner.jar
 ant run         # run Academic Planner from compiled classes
 ```

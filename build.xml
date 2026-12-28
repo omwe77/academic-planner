@@ -82,6 +82,7 @@
         <java classname="com.academicplanner.tests.TestRunner"
               fork="true"
               failonerror="true">
+            <jvmarg value="-Djava.awt.headless=true"/>
             <classpath>
                 <pathelement location="${classes.dir}"/>
                 <pathelement location="${test.classes.dir}"/>

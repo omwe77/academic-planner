@@ -318,6 +318,12 @@ public class CsvStore {
                 requireNonBlank("username", f.get(2));
                 requireNonBlank("password hash", f.get(4));
                 requireNonBlank("salt", f.get(5));
+                if (!AuthService.isValidEncodedCredential(f.get(4), AuthService.HASH_BYTES)) {
+                    throw new IllegalArgumentException("invalid Base64 password hash or length");
+                }
+                if (!AuthService.isValidEncodedCredential(f.get(5), AuthService.SALT_BYTES)) {
+                    throw new IllegalArgumentException("invalid Base64 salt or length");
+                }
                 snapshot.users.add(new User(
                         f.get(1), f.get(2), f.get(3), f.get(4), f.get(5),
                         Role.valueOf(f.get(6).trim().toUpperCase()),

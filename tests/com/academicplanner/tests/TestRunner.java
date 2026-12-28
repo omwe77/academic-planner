@@ -84,6 +84,7 @@ public final class TestRunner {
         run("undo ui sync and admin registration", TestRunner::undoUiSyncAndAdminRegTests);
         run("save failure controller and UI contract", TestRunner::saveFailureUiContractTests);
         run("strict calendar date validation", TestRunner::strictDateValidationTests);
+        run("malformed credential hash and salt handling", TestRunner::credentialValidationTests);
 
         System.out.println("------------------------------------------------------------");
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -1348,22 +1349,23 @@ public final class TestRunner {
                 && baselineCsv.equals(new String(Files.readAllBytes(protectedFile), StandardCharsets.UTF_8)),
                 "tmpExists=" + Files.exists(tempSibling));
 
+        // Portable cross-platform move failure: non-empty directory at target path
+        Path dirTarget = csvDir.resolve("dir-target.csv");
+        Path dirTempSibling = csvDir.resolve("dir-target.csv.tmp");
+        Files.createDirectories(dirTarget);
+        Files.write(dirTarget.resolve("keep.txt"), "keep".getBytes(StandardCharsets.UTF_8));
+        CsvStore dirStore = new CsvStore(dirTarget);
         boolean moveFailed = false;
-        try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(protectedFile,
-                java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE); java.nio.channels.FileLock lock = ch.lock()) {
-            try {
-                if (lock.isValid()) {
-                    csvStore.save(java.util.Collections.singletonList(new Module("CS9999NI", "New", 20)),
-                            java.util.Collections.emptyList(), java.util.Collections.emptyList());
-                }
-            } catch (IOException ex) {
-                moveFailed = true;
-            }
+        try {
+            dirStore.save(java.util.Collections.singletonList(new Module("CS9999NI", "New", 20)),
+                    java.util.Collections.emptyList(), java.util.Collections.emptyList());
+        } catch (IOException ex) {
+            moveFailed = true;
         }
-        check("locked target csv save failure cleans .tmp and preserves original data",
-                moveFailed && !Files.exists(tempSibling)
-                && baselineCsv.equals(new String(Files.readAllBytes(protectedFile), StandardCharsets.UTF_8)),
-                "moveFailed=" + moveFailed + ",tmpExists=" + Files.exists(tempSibling));
+        check("move failure cleans .tmp and preserves original target",
+                moveFailed && !Files.exists(dirTempSibling)
+                && Files.exists(dirTarget.resolve("keep.txt")),
+                "moveFailed=" + moveFailed + ",tmpExists=" + Files.exists(dirTempSibling));
     }
 
     private static void undoUiSyncAndAdminRegTests() throws Exception {
@@ -1695,6 +1697,43 @@ public final class TestRunner {
         }
         check("CSV load rejects impossible stored date 2027-02-30 with line number",
                 csvRejectedWithLine, csvRejectedWithLine);
+    }
+
+    private static void credentialValidationTests() throws Exception {
+        check("verifyPassword returns false on invalid Base64 hash/salt",
+                !com.academicplanner.service.AuthService.verifyPassword(
+                        "secret123".toCharArray(), "not-base64!", "bad!salt")
+                && !com.academicplanner.service.AuthService.verifyPassword(
+                        "secret123".toCharArray(), "AAAA", "BBBB"),
+                "handled safely");
+
+        Path badHashCsv = tempDir().resolve("bad-hash.csv");
+        String csvBadHash = "# Academic Planner data v2\n"
+                + "USER,u1,stu1,Student,not-valid-base64!,AAAAAAAAAAAAAAAAAAAAAA==,STUDENT,true\n";
+        Files.write(badHashCsv, csvBadHash.getBytes(StandardCharsets.UTF_8));
+        boolean rejectedBadHash = false;
+        try {
+            new AppContext(new PersistenceService(badHashCsv)).loadAll();
+        } catch (IOException ex) {
+            rejectedBadHash = ex.getMessage() != null && ex.getMessage().contains("line 2");
+        }
+        check("CSV load rejects malformed Base64 password hash with line number",
+                rejectedBadHash, rejectedBadHash);
+
+        Path badSaltLenCsv = tempDir().resolve("bad-salt-len.csv");
+        String validHash = com.academicplanner.service.AuthService.hashPassword(
+                "secret123".toCharArray(), new byte[com.academicplanner.service.AuthService.SALT_BYTES]);
+        String csvBadSaltLen = "# Academic Planner data v2\n"
+                + "USER,u1,stu1,Student," + validHash + ",AAAA,STUDENT,true\n";
+        Files.write(badSaltLenCsv, csvBadSaltLen.getBytes(StandardCharsets.UTF_8));
+        boolean rejectedBadSaltLen = false;
+        try {
+            new AppContext(new PersistenceService(badSaltLenCsv)).loadAll();
+        } catch (IOException ex) {
+            rejectedBadSaltLen = ex.getMessage() != null && ex.getMessage().contains("line 2");
+        }
+        check("CSV load rejects wrong-length salt with line number",
+                rejectedBadSaltLen, rejectedBadSaltLen);
     }
 
     private static void collectButtonsByText(java.awt.Container root, String text, List<javax.swing.JButton> out) {

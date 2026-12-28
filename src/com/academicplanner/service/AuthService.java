@@ -21,9 +21,10 @@ import java.util.Base64;
  */
 public class AuthService {
 
-    private static final int SALT_BYTES = 16;
+    public static final int SALT_BYTES = 16;
     private static final int ITERATIONS = 65536;
     private static final int KEY_BITS = 256;
+    public static final int HASH_BYTES = KEY_BITS / 8;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserRepository users;
@@ -167,12 +168,30 @@ public class AuthService {
     }
 
     public static boolean verifyPassword(char[] password, String expectedHashBase64, String saltBase64) {
-        if (expectedHashBase64 == null || saltBase64 == null) {
+        if (password == null || expectedHashBase64 == null || saltBase64 == null) {
             return false;
         }
-        byte[] salt = Base64.getDecoder().decode(saltBase64);
-        byte[] actual = Base64.getDecoder().decode(hashPassword(password, salt));
-        byte[] expected = Base64.getDecoder().decode(expectedHashBase64);
-        return MessageDigest.isEqual(actual, expected);
+        try {
+            byte[] salt = Base64.getDecoder().decode(saltBase64.trim());
+            byte[] expected = Base64.getDecoder().decode(expectedHashBase64.trim());
+            if (salt.length != SALT_BYTES || expected.length != HASH_BYTES) {
+                return false;
+            }
+            byte[] actual = Base64.getDecoder().decode(hashPassword(password, salt));
+            return MessageDigest.isEqual(actual, expected);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    public static boolean isValidEncodedCredential(String base64Value, int expectedBytes) {
+        if (base64Value == null || base64Value.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            return Base64.getDecoder().decode(base64Value.trim()).length == expectedBytes;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 }
