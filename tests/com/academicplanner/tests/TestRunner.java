@@ -25,7 +25,6 @@ import com.academicplanner.view.ReportsPanel;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
@@ -112,7 +111,7 @@ public final class TestRunner {
         }
     }
 
-    // ------------------------------------------------------------------ tests
+    // Test groups
     private static void validationTests() throws Exception {
         ValidationService validation = new ValidationService();
         ModuleRepository modules = new ModuleRepository();
@@ -612,7 +611,7 @@ public final class TestRunner {
                 context.getDashboardController().completionPercent());
     }
 
-    // -------------------------------------------------------------- M2 & Role tests
+    // Role, schedule, and persistence tests
     private static void mergeSortTests() {
         check("merge sort handles empty list",
                 SearchSortService.sortCoursework(new ArrayList<>(),
@@ -1772,7 +1771,7 @@ public final class TestRunner {
                 new User("test-admin", "test-admin", "Test Admin", "hash", "salt", Role.ADMIN, true));
     }
 
-    // -------------------------------------------------------------- utilities
+    // Test helpers
     private static Coursework sample(String title) {
         return new Coursework(title.toLowerCase().replace(' ', '-'), title, "", "CS5003NI",
                 LocalDate.now().plusDays(5), 3, com.academicplanner.model.Priority.MEDIUM,

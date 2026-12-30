@@ -88,8 +88,6 @@ Or run directly from compiled classes:
 java -cp build\classes com.academicplanner.Main
 ```
 
-On Windows, you can also double-click or run `run.bat` to compile `src\` and launch Academic Planner using the JDK.
-
 ---
 
 ## Local Persistence
