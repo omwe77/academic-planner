@@ -40,10 +40,10 @@ import java.util.Set;
  * Dependency-free test harness.
  *
  * <p>
- * Run with {@code ant test}. A successful check prints {@code PASS} and the
- * test name; a failing check prints {@code FAIL}, the test name and the actual
- * observed value, and the process exits non-zero so the Ant build stops. The
- * output file is the test evidence for the report.</p>
+ * Run with {@code java -cp "build\classes;build\test-classes" com.academicplanner.tests.TestRunner}.
+ * A successful check prints {@code PASS} and the test name; a failing check prints
+ * {@code FAIL}, the test name and the actual observed value, and the process exits
+ * non-zero. The output file is the test evidence for the report.</p>
  */
 public final class TestRunner {
 

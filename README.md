@@ -1,6 +1,6 @@
 # Academic Planner
 
-An offline-first desktop academic management application built with **Java**, **Swing (`JFrame`)**, and **Apache Ant** for university teachers/administrators and students (CS5003NI Data Structures and Specialist Programming).
+An offline-first desktop academic management application built with **Java** and **Swing (`JFrame`)** for university teachers/administrators and students (CS5003NI Data Structures and Specialist Programming).
 
 ---
 
@@ -44,31 +44,51 @@ An offline-first desktop academic management application built with **Java**, **
 
 ## Requirements
 
-- **JDK 17 or newer** (compiled with `--release 17`, tested on JDK 25.0.4.1)
-- **Apache Ant 1.10.x** (must be installed separately and available on `PATH` or invoked by full path)
-- No external libraries, database server, or network access required
+- **JDK 17 or newer** (`javac`, `java`, and `jar` on `PATH`; compiled with `--release 17`, tested on JDK 25.0.4.1)
+- No external libraries, build tools, database server, or network access required
 
 ---
 
-## Build, Test & Run
+## Build, Test & Run (JDK Only — Windows)
 
-From the repository root:
+From the repository root in **Windows PowerShell**:
 
-```bash
-ant clean       # remove build/ and dist/
-ant compile     # compile src/ into build/classes
-ant test        # compile and run the test harness in headless mode (202 assertions across 24 groups; 204 in desktop GUI mode)
-ant jar         # package dist/AcademicPlanner.jar
-ant run         # run Academic Planner from compiled classes
+1. **Compile the application** into `build\classes`:
+
+```powershell
+New-Item -ItemType Directory -Force -Path build\classes | Out-Null
+Get-ChildItem -Path src -Recurse -Filter *.java | ForEach-Object { $_.FullName } | Set-Content -Encoding ASCII build\sources.txt
+javac --release 17 -encoding UTF-8 -d build\classes "@build\sources.txt"
 ```
 
-Run the packaged JAR directly:
+2. **Compile and run the automated test harness** (`202` assertions in headless mode across `24` test groups; `204` assertions in desktop GUI mode):
 
-```bash
-java -jar dist/AcademicPlanner.jar
+```powershell
+New-Item -ItemType Directory -Force -Path build\test-classes | Out-Null
+javac --release 17 -encoding UTF-8 -cp build\classes -d build\test-classes tests\com\academicplanner\tests\TestRunner.java
+java "-Djava.awt.headless=true" -cp "build\classes;build\test-classes" com.academicplanner.tests.TestRunner
 ```
 
-On Windows, you can also run `run.bat` after `ant jar`.
+3. **Package a runnable JAR** *(run `jar` from `<JDK>\bin\jar.exe` if not on `PATH`)*:
+
+```powershell
+New-Item -ItemType Directory -Force -Path dist | Out-Null
+jar --create --file dist\AcademicPlanner.jar --main-class com.academicplanner.Main -C build\classes .
+```
+
+4. **Launch the application**:
+
+```powershell
+java -jar dist\AcademicPlanner.jar
+```
+
+Or run directly from compiled classes:
+
+```powershell
+java -cp build\classes com.academicplanner.Main
+```
+
+On Windows, you can also double-click or run `run.bat` to compile `src\` and launch Academic Planner using the JDK.
 
 ---
 
